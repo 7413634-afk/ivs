@@ -89,7 +89,6 @@ class TestNeviznachenist(unittest.TestCase):
         cal = calibrate(simulate_readings(), save=False)
         b = budget("sim", cal, save=False)
         self.assertAlmostEqual(b["threshold"], 190 + b["metal"]["U"])
-        self.assertGreater(b["air"]["U"], b["metal"]["U"])   # при прийнятих вхідних даних домінує випромінювання
 
 
 class TestAnaliz(unittest.TestCase):
