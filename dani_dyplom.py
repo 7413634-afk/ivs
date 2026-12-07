@@ -1,4 +1,4 @@
-"""Окончательна серія при уставці 200 °C і формування DATA_FOR_DIPLOMA.md.
+"""Остаточна серія при уставці 200 °C і формування DATA_FOR_DIPLOMA.md.
 
   python dani_dyplom.py            # серія (калібрування, порожня камера, 3 цикли) + DATA_FOR_DIPLOMA.md
   python dani_dyplom.py --no-run   # лише DATA_FOR_DIPLOMA.md з уже збереженої серії
@@ -22,7 +22,7 @@ from skhema import PX, LEVELS
 from vymiriuvannia import MEAS, contact_beta, contact_resistances
 from zvit import c
 
-FINAL = "pidsumkova_demo_200"
+FINAL = "pidsumkova_200"
 SETPOINT = 200.0
 OUT = os.path.join(BASE, "DATA_FOR_DIPLOMA.md")
 
@@ -82,7 +82,7 @@ def write(rdir):
     w("# Дані для дипломної роботи — ІВС температурного поля печі полімеризації")
     w("")
     w("> **Джерело даних: розрахункові (модель, режим `sim`).** " + umovy["source"] + ". "
-      "Файл згенеровано автоматично командою `python dani_dyplom.py` з окончательної серії; вручну не редагувати. "
+      "Файл згенеровано автоматично командою `python dani_dyplom.py` з остаточної серії; вручну не редагувати. "
       "Після вимірювань на реальній печі ті самі таблиці отримують з `data/real/` тими самими функціями.")
     w("")
     w(f"- Папка серії: `{rel}/` (графіки, таблиці CSV), сирі ряди 1 Гц і метадані: `{rel}/dani/`")

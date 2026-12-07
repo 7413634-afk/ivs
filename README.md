@@ -10,7 +10,7 @@
 pip install -r requirements.txt
 python main.py                     # інтерфейс (Windows: Запуск.bat)
 python eksperyment.py              # серія: калібрування, бюджет U, порожня камера, 3 цикли з виробами
-python dani_dyplom.py              # ОКОНЧАТЕЛЬНА серія 200 °C -> zvit/sim/pidsumkova_demo_200/ і DATA_FOR_DIPLOMA.md
+python dani_dyplom.py              # остаточна серія 200 °C -> zvit/sim/pidsumkova_200/ і DATA_FOR_DIPLOMA.md
 python doslidzhennia.py            # окреме дослідження уставок 200/210/220 °C -> results_for_diploma.md
 python -m unittest discover -s tests -v
 ```
@@ -35,7 +35,6 @@ python -m unittest discover -s tests -v
 
 - `data/sim/`, `zvit/sim/`, `kalibrovka_sim.json` — симуляція;
 - `data/real/`, `zvit/real/`, `kalibrovka_real.json` — реальні вимірювання;
-- старі файли в корені `data/` і `zvit/` залишені без змін.
 
 Симуляція відтворювана: датчики задає `HW_SEED = 2026`, кожен цикл має свій seed (`eksperyment.py`).
 Для симуляції поруч із показами пишеться `*_true.csv` з дійсними температурами моделі. За ним

@@ -1,8 +1,8 @@
 """Параметри режиму, що задаються в інтерфейсі (parametry.json). Модель печі — у model_pechi.py."""
 import os
 
-from konfig import AIR, PART_NAMES, CHANNELS, BASE, read_json, write_json  # noqa: F401 (реекспорт)
-from model_pechi import T_CEH  # noqa: F401
+from konfig import BASE, read_json, write_json
+from konfig import AIR, PART_NAMES, CHANNELS  # noqa: F401 (реекспорт для main.py, skhema.py)
 
 PARAMS_FILE = os.path.join(BASE, "parametry.json")
 DEFAULTS = {"setpoint": 200.0, "load_min": 50, "door_s": 120, "after_load_min": 40,

@@ -7,7 +7,7 @@ import matplotlib
 from matplotlib.figure import Figure
 
 from oven import AIR, PART_NAMES, CHANNELS, LIMITS, load_params, save_params
-from konfig import WHERE, PART_DESC, PAINT  # noqa: F401
+from konfig import WHERE, PAINT
 from dzherela import make_source
 from zapys import Recorder
 from kalibrovka import calibrate, load_calibration, correct, readings_from_csv, REF_POINTS
@@ -24,12 +24,20 @@ COL = {"bg": "#eef1f3", "panel": "#ffffff", "ink": "#15202b", "muted": "#5b6b78"
        "hot": "#d9480f", "cold": "#1c6fb8", "ok": "#2b8a3e", "warn": "#c92a2a", "soft": "#f5f7f9",
        "door": "#8fb8dc", "center": "#2b8a3e", "other": "#c9d1d8"}
 FONT = "Times New Roman"
-F_BODY = (FONT, 12)
-F_SMALL = (FONT, 11)
-F_H1 = (FONT, 15, "bold")
-F_H2 = (FONT, 13, "bold")
-F_MONO = (FONT, 12)
-F_EYEBROW = (FONT, 10, "bold")
+# Масштаб шрифтів інтерфейсу (наприклад, IVS_FONT_SCALE=1.4 для знімків екрана в пояснювальну записку)
+SCALE = float(os.environ.get("IVS_FONT_SCALE", "1"))
+
+
+def fs(size):
+    return round(size * SCALE)
+
+
+F_BODY = (FONT, fs(12))
+F_SMALL = (FONT, fs(11))
+F_H1 = (FONT, fs(15), "bold")
+F_H2 = (FONT, fs(13), "bold")
+F_MONO = (FONT, fs(12))
+F_EYEBROW = (FONT, fs(10), "bold")
 matplotlib.rcParams["font.family"] = "serif"
 matplotlib.rcParams["font.serif"] = [FONT, "DejaVu Serif"]
 KEY_AIR = {0: COL["cold"], 8: COL["center"], 7: COL["hot"]}
@@ -119,8 +127,8 @@ class App:
         st.configure("TNotebook", background=COL["bg"], borderwidth=0)
         st.configure("TNotebook.Tab", padding=(14, 6), background=COL["soft"])
         st.map("TNotebook.Tab", background=[("selected", COL["panel"])])
-        st.configure("Treeview", rowheight=26, font=F_MONO, background=COL["panel"], fieldbackground=COL["panel"])
-        st.configure("Treeview.Heading", font=(FONT, 11, "bold"), background=COL["panel"], foreground=COL["muted"],
+        st.configure("Treeview", rowheight=round(26 * SCALE), font=F_MONO, background=COL["panel"], fieldbackground=COL["panel"])
+        st.configure("Treeview.Heading", font=(FONT, fs(11), "bold"), background=COL["panel"], foreground=COL["muted"],
                      relief="flat", borderwidth=0, padding=(4, 4))
         st.map("Treeview.Heading", background=[("active", COL["panel"]), ("pressed", COL["panel"])],
                relief=[("active", "flat"), ("pressed", "flat")])
@@ -159,7 +167,7 @@ class App:
             dot.create_oval(1, 1, 9, 9, fill=PART_COLORS[part], outline="")
             label(h, part).pack(side="left", padx=(4, 0))
             v = tk.StringVar(value=f"П{p[part]}")
-            cb = ttk.Combobox(f, textvariable=v, values=AIR, width=6, state="readonly")
+            cb = ttk.Combobox(f, textvariable=v, values=AIR, width=6, state="readonly", font=F_BODY)
             cb.pack(anchor="w", pady=(2, 0))
             cb.bind("<<ComboboxSelected>>", lambda e: self.params_changed())
             self.place[part] = v
@@ -167,7 +175,7 @@ class App:
         plan = card(left, padx=10, pady=10)
         plan.pack(fill="x", pady=(10, 0))
         label(plan, "СХЕМА ПЕЧІ · ВИГЛЯД ЗВЕРХУ", F_EYEBROW, COL["muted"]).pack(anchor="w")
-        self.plan = tk.Canvas(plan, width=380, height=270, bg=COL["panel"], highlightthickness=0)
+        self.plan = tk.Canvas(plan, width=round(380 * SCALE), height=round(270 * SCALE), bg=COL["panel"], highlightthickness=0)
         self.plan.pack()
         self.part_labels = {}
         pl = tk.Frame(plan, bg=COL["panel"])
@@ -220,7 +228,7 @@ class App:
             c.grid(row=0, column=i, sticky="nsew", padx=(0 if i == 0 else 10, 0))
             self.tiles.grid_columnconfigure(i, weight=1, uniform="tile")
             label(c, name, F_SMALL, COL["muted"]).pack(anchor="w")
-            v = label(c, "—", (FONT, 20, "bold"))
+            v = label(c, "—", (FONT, fs(20), "bold"))
             v.pack(anchor="w")
             sub = label(c, "", F_SMALL, COL["muted"])
             sub.pack(anchor="w")
@@ -240,7 +248,7 @@ class App:
         for c, h, w in zip(cols, ("Точка", "Розташування", "Середня, °C", "Мін, °C", "Макс, °C", "Стан"),
                            (60, 180, 105, 85, 85, 120)):
             self.t1.heading(c, text=h)
-            self.t1.column(c, width=w, minwidth=w, anchor="w" if c in ("p", "w") else "center")
+            self.t1.column(c, width=round(w * SCALE), minwidth=round(w * SCALE), anchor="w" if c in ("p", "w") else "center")
         self.t1.pack(fill="x")
 
         rp = card(row, padx=14, pady=12)
@@ -255,7 +263,7 @@ class App:
         for c, h, w in zip(cols, ("Виріб", "Точка", "Досяг порогу, хв", "Неперервно ≥ порогу, хв", "Макс, °C", "Стан"),
                            (70, 55, 135, 170, 80, 130)):
             self.t2.heading(c, text=h)
-            self.t2.column(c, width=w, minwidth=w, anchor="w" if c == "v" else "center")
+            self.t2.column(c, width=round(w * SCALE), minwidth=round(w * SCALE), anchor="w" if c == "v" else "center")
         self.t2.pack(fill="x")
         self.param_lab = label(rp, "", F_SMALL, COL["muted"], justify="left")
         self.param_lab.pack(anchor="w", side="bottom")
@@ -530,17 +538,17 @@ class App:
         f = tk.Frame(parent, bg=COL["panel"])
         f.pack(fill="x", pady=3)
         label(f, part, F_BODY, width=6, anchor="w").pack(side="left")
-        W, H, scale = 340, 30, 45.0
+        W, H, scale = round(340 * SCALE), round(30 * SCALE), 45.0
         cv = tk.Canvas(f, width=W, height=H, bg=COL["panel"], highlightthickness=0)
         cv.pack(side="left", padx=(4, 10))
         x = lambda m: 2 + min(m, scale) / scale * (W - 4)
-        cv.create_rectangle(x(0), 2, x(scale), 18, fill=COL["soft"], outline="")
-        cv.create_rectangle(x(HOLD_LO), 2, x(HOLD_HI), 18, fill="#dff0e3", outline="")
-        cv.create_rectangle(x(0), 6, max(x(0) + 2, x(minutes)), 14, fill=color, outline="")
+        cv.create_rectangle(x(0), 2 * SCALE, x(scale), 18 * SCALE, fill=COL["soft"], outline="")
+        cv.create_rectangle(x(HOLD_LO), 2 * SCALE, x(HOLD_HI), 18 * SCALE, fill="#dff0e3", outline="")
+        cv.create_rectangle(x(0), 6 * SCALE, max(x(0) + 2, x(minutes)), 14 * SCALE, fill=color, outline="")
         for m in (0, HOLD_LO, HOLD_HI, 45):
-            cv.create_text(x(m), 25, text=f"{m:g}", fill=COL["muted"], font=(FONT, 8),
+            cv.create_text(x(m), 25 * SCALE, text=f"{m:g}", fill=COL["muted"], font=(FONT, fs(8) if SCALE == 1 else fs(10)),
                            anchor="w" if m == 0 else "e" if m == 45 else "center")
-        label(f, f"{c1(minutes)} хв · {verdict.lower()}", (FONT, 12, "bold"), color).pack(side="left")
+        label(f, f"{c1(minutes)} хв · {verdict.lower()}", (FONT, fs(12), "bold"), color).pack(side="left")
 
     def run_calibration(self):
         if self.running:

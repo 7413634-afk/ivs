@@ -1,9 +1,9 @@
 # Дані для дипломної роботи — ІВС температурного поля печі полімеризації
 
-> **Джерело даних: розрахункові (модель, режим `sim`).** sim (фізична модель печі + модель 12 вимірювальних каналів). Файл згенеровано автоматично командою `python dani_dyplom.py` з окончательної серії; вручну не редагувати. Після вимірювань на реальній печі ті самі таблиці отримують з `data/real/` тими самими функціями.
+> **Джерело даних: розрахункові (модель, режим `sim`).** sim (фізична модель печі + модель 12 вимірювальних каналів). Файл згенеровано автоматично командою `python dani_dyplom.py` з остаточної серії; вручну не редагувати. Після вимірювань на реальній печі ті самі таблиці отримують з `data/real/` тими самими функціями.
 
-- Папка серії: `zvit/sim/pidsumkova_demo_200/` (графіки, таблиці CSV), сирі ряди 1 Гц і метадані: `zvit/sim/pidsumkova_demo_200/dani/`
-- Відтворюваність: екземпляр датчиків HW_SEED = 2026, порожня камера seed = 100, цикли з виробами seed = 101, 102, 103; версія програми (git) `48fa862`.
+- Папка серії: `zvit/sim/pidsumkova_200/` (графіки, таблиці CSV), сирі ряди 1 Гц і метадані: `zvit/sim/pidsumkova_200/dani/`
+- Відтворюваність: екземпляр датчиків HW_SEED = 2026, порожня камера seed = 100, цикли з виробами seed = 101, 102, 103; версія програми (git) `aae9a31`.
 - Повторний запуск дає побайтно ті самі CSV.
 - Дослідження уставок 210 і 220 °C — окремо: `zvit/sim/doslidzhennia_ustavky/`, `results_for_diploma.md`; в основні таблиці цього файлу не входять.
 
@@ -53,18 +53,18 @@
 
 | Канал | Призначення | x, м | y, м | z, м | Розташування | CS ESP32 |
 |---|---|---|---|---|---|---|
-| П1 | повітря | 0,36 | 0,43 | 0,20 | двері, низ, ліво | GPIO4 |
-| П2 | повітря | 1,44 | 0,43 | 0,20 | двері, низ, право | GPIO5 |
-| П3 | повітря | 0,36 | 3,17 | 0,20 | глибина, низ, ліво | GPIO13 |
-| П4 | повітря | 1,44 | 3,17 | 0,20 | глибина, низ, право | GPIO14 |
-| П5 | повітря | 0,36 | 0,43 | 1,80 | двері, верх, ліво | GPIO15 |
-| П6 | повітря | 1,44 | 0,43 | 1,80 | двері, верх, право | GPIO16 |
-| П7 | повітря | 0,36 | 3,17 | 1,80 | нагрівач, верх, ліво | GPIO17 |
-| П8 | повітря | 1,44 | 3,17 | 1,80 | нагрівач, верх, право | GPIO21 |
-| П9 | повітря | 0,90 | 1,80 | 1,00 | центр | GPIO22 |
-| Лист | метал (контактна ТП) | 0,90 | 1,80 | 1,00 | біля П9 | GPIO25 |
-| Труба | метал (контактна ТП) | 0,36 | 0,43 | 1,80 | біля П5 | GPIO26 |
-| Опора | метал (контактна ТП) | 0,36 | 0,43 | 0,20 | біля П1 | GPIO27 |
+| П1 | повітря | 0,36 | 0,43 | 0,12 | двері, низ, ліво | GPIO4 |
+| П2 | повітря | 1,44 | 0,43 | 0,12 | двері, низ, право | GPIO5 |
+| П3 | повітря | 0,36 | 3,17 | 0,12 | глибина, низ, ліво | GPIO13 |
+| П4 | повітря | 1,44 | 3,17 | 0,12 | глибина, низ, право | GPIO14 |
+| П5 | повітря | 0,36 | 0,43 | 1,08 | двері, верх, ліво | GPIO15 |
+| П6 | повітря | 1,44 | 0,43 | 1,08 | двері, верх, право | GPIO16 |
+| П7 | повітря | 0,36 | 3,17 | 1,08 | нагрівач, верх, ліво | GPIO17 |
+| П8 | повітря | 1,44 | 3,17 | 1,08 | нагрівач, верх, право | GPIO21 |
+| П9 | повітря | 0,90 | 1,80 | 0,60 | центр | GPIO22 |
+| Лист | метал (контактна ТП) | 0,90 | 1,80 | 0,60 | біля П9 | GPIO25 |
+| Труба | метал (контактна ТП) | 0,36 | 0,43 | 1,08 | біля П5 | GPIO26 |
+| Опора | метал (контактна ТП) | 0,36 | 0,43 | 0,12 | біля П1 | GPIO27 |
 
 Датчики: термопари K клас 1 (КТМС Ø1,5 мм), Adafruit 3263 (MAX31856), ESP32, SPI: SCK GPIO18, MISO GPIO19, MOSI GPIO23.
 
@@ -94,7 +94,7 @@
 | Труба | 0,059 | 0,274 | 0,375 | 0,432 | 0,592 | 0,02059 | 0,9975590 | 0,0573 | 0,0463 | 0,0494 |
 | Опора | 0,641 | 0,368 | -0,048 | -0,411 | -0,801 | -1,05635 | 1,0073775 | 0,0641 | 0,0401 | 0,0523 |
 
-Таблиця: `zvit/sim/pidsumkova_demo_200/kalibrovka.csv`, графік: `zvit/sim/pidsumkova_demo_200/4_kalibrovka.png`, коефіцієнти: `zvit/sim/pidsumkova_demo_200/dani/kalibrovka_sim.json`.
+Таблиця: `zvit/sim/pidsumkova_200/kalibrovka.csv`, графік: `zvit/sim/pidsumkova_200/4_kalibrovka.png`, коефіцієнти: `zvit/sim/pidsumkova_200/dani/kalibrovka_sim.json`.
 
 ## 4. Бюджет невизначеності
 
@@ -142,7 +142,7 @@ U за каналами:
 |---|---|---|---|---|---|---|---|---|---|---|---|
 | 1,46 | 1,46 | 1,46 | 1,46 | 1,46 | 1,46 | 1,46 | 1,46 | 1,46 | 0,88 | 0,89 | 0,89 |
 
-Таблиці: `zvit/sim/pidsumkova_demo_200/neviznachenist_povitria.csv`, `zvit/sim/pidsumkova_demo_200/neviznachenist_metal.csv`, `zvit/sim/pidsumkova_demo_200/neviznachenist_kanaly.csv`; графік `zvit/sim/pidsumkova_demo_200/5_neviznachenist.png`; повний бюджет `zvit/sim/pidsumkova_demo_200/neviznachenist.json`.
+Таблиці: `zvit/sim/pidsumkova_200/neviznachenist_povitria.csv`, `zvit/sim/pidsumkova_200/neviznachenist_metal.csv`, `zvit/sim/pidsumkova_200/neviznachenist_kanaly.csv`; графік `zvit/sim/pidsumkova_200/5_neviznachenist.png`; повний бюджет `zvit/sim/pidsumkova_200/neviznachenist.json`.
 
 ## 5. Порожня камера
 
@@ -167,7 +167,7 @@ U за каналами:
 | П8 | нагрівач, верх, право | 200,67 | 200,27 | 200,98 | 0,110 |
 | П9 | центр | 197,06 | 196,75 | 197,42 | 0,130 |
 
-Файли: `zvit/sim/pidsumkova_demo_200/0_porozhnia/` (`pokaznyky.csv`, `povitria.csv`, `1_povitria.png`, `3_tochky.png`); дані `zvit/sim/pidsumkova_demo_200/dani/0_porozhnia.csv`.
+Файли: `zvit/sim/pidsumkova_200/0_porozhnia/` (`pokaznyky.csv`, `povitria.csv`, `1_povitria.png`, `3_tochky.png`); дані `zvit/sim/pidsumkova_200/dani/0_porozhnia.csv`.
 
 ## 6. Цикли з виробами
 
@@ -215,9 +215,9 @@ U за каналами:
 
 **Перевірка режиму:** режим не забезпечує норму витримки для всіх виробів — Лист: Перетримка; Труба: Норма; Опора: Не догрітий.
 
-Файли: `zvit/sim/pidsumkova_demo_200/vyroby_seriia.csv`, `zvit/sim/pidsumkova_demo_200/pole_seriia.csv`, `zvit/sim/pidsumkova_demo_200/6_vytrymka_seriia.png`, `zvit/sim/pidsumkova_demo_200/N_vyroby/` (`vyroby.csv`, `pokaznyky.csv`, `povitria.csv`, `1_povitria.png`, `2_vyroby.png`, `3_tochky.png`); дані `zvit/sim/pidsumkova_demo_200/dani/N_vyroby.csv`, метадані `zvit/sim/pidsumkova_demo_200/dani/N_vyroby.json`.
+Файли: `zvit/sim/pidsumkova_200/vyroby_seriia.csv`, `zvit/sim/pidsumkova_200/pole_seriia.csv`, `zvit/sim/pidsumkova_200/6_vytrymka_seriia.png`, `zvit/sim/pidsumkova_200/N_vyroby/` (`vyroby.csv`, `pokaznyky.csv`, `povitria.csv`, `1_povitria.png`, `2_vyroby.png`, `3_tochky.png`); дані `zvit/sim/pidsumkova_200/dani/N_vyroby.csv`, метадані `zvit/sim/pidsumkova_200/dani/N_vyroby.json`.
 
-Перевірка покриття U за дійсними температурами моделі: `zvit/sim/pidsumkova_demo_200/pokryttia_U.csv`.
+Перевірка покриття U за дійсними температурами моделі: `zvit/sim/pidsumkova_200/pokryttia_U.csv`.
 
 ## 7. Формули
 

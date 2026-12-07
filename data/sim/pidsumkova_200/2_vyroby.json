@@ -1,0 +1,23 @@
+{
+  "threshold": 190.88763919242714,
+  "U_air": 1.4632262980321675,
+  "U_metal": 0.887639192427144,
+  "params": {
+    "setpoint": 200.0,
+    "load_min": 50,
+    "door_s": 135,
+    "after_load_min": 40,
+    "Лист": 9,
+    "Труба": 5,
+    "Опора": 1
+  },
+  "variation": {
+    "seed": 102,
+    "t_ceh": 18.5,
+    "door_ds": 15,
+    "m_load": 1.05,
+    "age_years": 0.06
+  },
+  "mode": "sim",
+  "started": "2026-12-07T08:16:55"
+}

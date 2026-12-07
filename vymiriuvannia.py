@@ -18,7 +18,7 @@ from konfig import AIR, PART_NAMES, CHANNELS
 from model_pechi import SIGMA
 
 MEAS = {
-    # MAX31856 (параметри з datasheet Maxim/Analog Devices; звірити з редакцією datasheet у дипломі)
+    # MAX31856 (параметри з datasheet Maxim/Analog Devices)
     "q_tc": 0.0078125,        # роздільність ТП, °C
     "q_cj": 0.015625,         # роздільність датчика холодного спаю, °C
     "gain_err": 0.0015,       # межа відносної похибки перетворення напруги (±0,15 %)
