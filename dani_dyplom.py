@@ -14,7 +14,7 @@ import os
 import subprocess
 import sys
 
-from analiz import analyze, STEADY_MIN, HEAT_TOL, FILTER_N, TIME_U_PERIODS
+from analiz import analyze, NOT_REACHED, STEADY_MIN, HEAT_TOL, FILTER_N, TIME_U_PERIODS
 from kalibrovka import REF_POINTS, load_calibration
 from konfig import AIR, PART_NAMES, CHANNELS, PAINT, WHERE, CS_PINS, BASE, report_dir, read_json
 from model_pechi import PHYS, derived, part_geometry, SIGMA, time_constant
@@ -297,7 +297,7 @@ def write(rdir):
         for p in PART_NAMES:
             x = r["parts"][p]
             w(f"| {p} | П{params[p]} | {c(x['reach_min']) if x['reach_min'] is not None else 'не досягає'} | "
-              f"{c(x['lower_min'])} | {c(x['upper_min'])} | {c(x['Tmax'])} | {x['status']} |")
+              f"{c(x['lower_min']) if x['lower_min'] else NOT_REACHED} | {c(x['upper_min']) if x['upper_min'] else NOT_REACHED} | {c(x['Tmax'])} | {x['status']} |")
         w("")
     w("### 6.5 Зведення трьох циклів")
     w("")
@@ -307,7 +307,7 @@ def write(rdir):
     for p in PART_NAMES:
         xs = [r["parts"][p] for r in cycles]
         w(f"| {p} | " + " / ".join(c(x["reach_min"]) if x["reach_min"] is not None else "—" for x in xs) + " | "
-          + " / ".join(c(x["lower_min"]) for x in xs) + " | " + " / ".join(c(x["upper_min"]) for x in xs) + " | "
+          + " / ".join(c(x["lower_min"]) if x["lower_min"] else NOT_REACHED for x in xs) + " | " + " / ".join(c(x["upper_min"]) if x["upper_min"] else NOT_REACHED for x in xs) + " | "
           + " / ".join(c(x["Tmax"]) for x in xs) + " | " + " / ".join(x["status"] for x in xs) + " |")
     ok_all = all(r["ok"] for r in cycles)
     w("")
@@ -357,9 +357,9 @@ def write(rdir):
       f"метал — ковзне середнє {FILTER_N} послідовних достовірних відліків, віднесене до середньої мітки вікна; "
       "нижня оцінка t_ниж — найдовший неперервний інтервал T ≥ T_ниж, верхня t_верх — сума інтервалів T ≥ T_верх; "
       "пропуски і недостовірні відліки розривають інтервали; δt = 2 с. "
-      f"Класифікація: t_ниж − δt > {c(PAINT['hold_max'], 0)} — «Підтверджене перевищення»; t_ниж < {c(PAINT['hold_min'], 0)} — "
-      f"«Не підтверджено»; t_ниж − δt ≥ {c(PAINT['hold_min'], 0)} і t_верх + δt ≤ {c(PAINT['hold_max'], 0)} — «Підтверджено»; "
-      "інакше — «Потрібна окрема оцінка»; недостовірні дані, відсутність калібрування або умови поза бюджетом — "
+      f"Класифікація: t_ниж − δt > {c(PAINT['hold_max'], 0)} — «Перетримка»; t_ниж < {c(PAINT['hold_min'], 0)} — "
+      f"«Недотримка» (t_ниж = 0 — «Не досяг температури»); t_ниж − δt ≥ {c(PAINT['hold_min'], 0)} і t_верх + δt ≤ {c(PAINT['hold_max'], 0)} — «Норма»; "
+      "інакше — «Можлива перетримка»; недостовірні дані, відсутність калібрування або умови поза бюджетом — "
       "«Підтвердження неможливе».")
     w("")
 

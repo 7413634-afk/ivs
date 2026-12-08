@@ -24,12 +24,21 @@ GAP_FACTOR = 1.5
 T_RANGE = (0.0, 250.0)
 TIME_U_PERIODS = 2
 
-ST_OK = "Підтверджено"
-ST_OVER = "Підтверджене перевищення"
-ST_SEPARATE = "Потрібна окрема оцінка"
-ST_NOT = "Не підтверджено"
+ST_OK = "Норма"
+ST_OVER = "Перетримка"
+ST_SEPARATE = "Можлива перетримка"
+ST_NOT = "Недотримка"
+ST_NONE = "Не досяг температури"
 ST_EXCL = "Підтвердження неможливе"
-STATUSES = (ST_OK, ST_OVER, ST_SEPARATE, ST_NOT, ST_EXCL)
+STATUSES = (ST_OK, ST_OVER, ST_SEPARATE, ST_NOT, ST_NONE, ST_EXCL)
+NOT_REACHED = "не досяг"
+
+
+def hold_text(lower, upper, fmt, sep=" / "):
+    """Нижня і верхня оцінки витримки для виводу; нульова витримка — «не досяг»."""
+    if not lower:
+        return NOT_REACHED
+    return f"{fmt(lower)}{sep}{fmt(upper)}"
 
 
 def to_float(s):
@@ -182,7 +191,7 @@ def classify(lower, upper, period=PERIOD_S, lo=PAINT["hold_min"], hi=PAINT["hold
     if not complete:
         return ST_EXCL
     if lower < lo:
-        return ST_NOT
+        return ST_NOT if lower > 0 else ST_NONE
     if lower - d >= lo and upper + d <= hi:
         return ST_OK
     return ST_SEPARATE

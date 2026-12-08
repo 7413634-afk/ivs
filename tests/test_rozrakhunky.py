@@ -197,6 +197,18 @@ class TestAnaliz(unittest.TestCase):
         self.assertEqual(classify(15.0, 16.0, complete=False), ST_EXCL)
         self.assertEqual(classify(25.0, 26.0, complete=False), ST_OVER)
 
+    def test_status_texts(self):
+        from analiz import classify, hold_text, ST_OK, ST_OVER, ST_SEPARATE, ST_NOT, ST_NONE
+        self.assertEqual((ST_OK, ST_OVER, ST_SEPARATE, ST_NOT, ST_NONE),
+                         ("Норма", "Перетримка", "Можлива перетримка", "Недотримка", "Не досяг температури"))
+        self.assertEqual(classify(0.0, 0.0), ST_NONE)
+        self.assertEqual(classify(0.0, 3.0), ST_NONE)
+        self.assertEqual(classify(5.0, 6.0), ST_NOT)
+        c = lambda v: f"{v:.1f}".replace(".", ",")
+        self.assertEqual(hold_text(0.0, 0.0, c), "не досяг")
+        self.assertEqual(hold_text(15.0, 16.5, c), "15,0 / 16,5")
+        self.assertEqual(hold_text(15.0, 16.5, c, "…"), "15,0…16,5")
+
     def test_estimates_timestamps_and_gaps(self):
         from analiz import metal_estimates
         t = list(range(0, 1500))

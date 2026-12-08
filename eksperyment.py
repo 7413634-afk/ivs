@@ -13,7 +13,7 @@ import math
 import os
 from datetime import datetime
 
-from analiz import analyze, coverage
+from analiz import analyze, coverage, hold_text
 from dzherela import SimSource
 from kalibrovka import calibrate
 from konfig import PAINT, PART_NAMES, data_dir, report_dir, write_json, cal_file
@@ -110,7 +110,7 @@ def write_summary(folder, params, cal, b, empty, loaded, covs):
     for i, r in enumerate(loaded):
         pre = r.get("preload_steady") or {}
         L.append(f"| {i + 1} | {'так' if pre.get('ok') else 'ні'} | {c(r['dT'], 2)} | {c(r['sigma_t'], 3)} | {c(r['recover_min'])} | "
-                 + " | ".join(f"{c(r['parts'][p]['lower_min'])}…{c(r['parts'][p]['upper_min'])} ({r['parts'][p]['status'].lower()})"
+                 + " | ".join(f"{hold_text(r['parts'][p]['lower_min'], r['parts'][p]['upper_min'], c, '…')} ({r['parts'][p]['status'].lower()})"
                               for p in PART_NAMES) + " |")
     L.append("\n## Перевірка покриття U (лише симуляція)\n")
     for name, cv in covs:

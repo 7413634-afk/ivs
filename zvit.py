@@ -6,7 +6,7 @@ import os
 import matplotlib
 from matplotlib.figure import Figure
 
-from analiz import analyze, load_csv, mean, std
+from analiz import analyze, NOT_REACHED, load_csv, mean, std
 from konfig import AIR, PART_NAMES, CHANNELS, CTRL, PAINT, WHERE, report_dir
 from kalibrovka import load_calibration, correct, REF_POINTS
 
@@ -123,8 +123,8 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
                  f"Верхня оцінка (сумарно ≥ {c(thr_up, 1)} °C), хв", "Макс, °C", "Дані повні",
                  f"Класифікація (режим {c(PAINT['hold_min'], 0)}–{c(PAINT['hold_max'], 0)} хв)"]]
         for p, v in res["parts"].items():
-            rows.append([p, c(v["reach_min"]) if v["reach_min"] is not None else "не досяг", c(v["lower_min"]),
-                         c(v["upper_min"]), c(v["Tmax"]), "так" if v["complete"] else "ні", v["status"]])
+            rows.append([p, c(v["reach_min"]) if v["reach_min"] is not None else "не досяг", c(v["lower_min"]) if v["lower_min"] else NOT_REACHED,
+                         c(v["upper_min"]) if v["upper_min"] else NOT_REACHED, c(v["Tmax"]), "так" if v["complete"] else "ні", v["status"]])
         table(os.path.join(folder, "vyroby.csv"), rows)
 
     if params:

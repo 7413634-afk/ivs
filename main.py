@@ -12,7 +12,7 @@ from dzherela import make_source
 from zapys import Recorder
 from kalibrovka import calibrate, load_calibration, correct, readings_from_csv, REF_POINTS
 from neviznachenist import budget
-from analiz import analyze, ST_OK, ST_NOT, ST_OVER
+from analiz import analyze, hold_text, ST_OK, ST_NOT, ST_NONE, ST_OVER, ST_SEPARATE
 from zvit import make_report
 from skhema import draw_plan, PART_COLORS
 
@@ -495,7 +495,7 @@ class App:
         self.t2.delete(*self.t2.get_children())
         for part, v in r["parts"].items():
             reach = c1(v["reach_min"]) if v["reach_min"] is not None else "не досяг"
-            self.t2.insert("", "end", values=(part, f"П{p[part]}", reach, f"{c1(v['lower_min'])} / {c1(v['upper_min'])}",
+            self.t2.insert("", "end", values=(part, f"П{p[part]}", reach, hold_text(v["lower_min"], v["upper_min"], c1),
                                               c1(v["Tmax"]), v["status"].lower()))
 
         for w in self.parts_box.winfo_children():
@@ -535,7 +535,7 @@ class App:
         self.chart_canvas.draw()
 
     def hold_bar(self, parent, part, minutes, upper, verdict):
-        color = {ST_OK: COL["ok"], ST_NOT: COL["warn"], ST_OVER: COL["hot"]}.get(verdict, COL["muted"])
+        color = {ST_OK: COL["ok"], ST_NOT: COL["warn"], ST_NONE: COL["warn"], ST_OVER: COL["hot"], ST_SEPARATE: COL["hot"]}.get(verdict, COL["muted"])
         f = tk.Frame(parent, bg=COL["panel"])
         f.pack(fill="x", pady=3)
         label(f, part, F_BODY, width=6, anchor="w").pack(side="left")
