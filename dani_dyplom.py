@@ -14,12 +14,12 @@ import os
 import subprocess
 import sys
 
-from analiz import analyze, STEADY_MIN, HEAT_TOL
-from kalibrovka import REF_POINTS, CAL, load_calibration
+from analiz import analyze, NOT_REACHED, STEADY_MIN, HEAT_TOL, FILTER_N, TIME_U_PERIODS
+from kalibrovka import REF_POINTS, load_calibration
 from konfig import AIR, PART_NAMES, CHANNELS, PAINT, WHERE, CS_PINS, BASE, report_dir, read_json
-from model_pechi import PHYS, derived, part_geometry, c_steel, SIGMA
-from skhema import PX, LEVELS
-from vymiriuvannia import MEAS, contact_beta, contact_resistances
+from model_pechi import PHYS, derived, part_geometry, SIGMA, time_constant
+from skhema import COORDS
+from vymiriuvannia import MEAS, contact_beta, contact_resistances, tau_air
 from zvit import c
 
 FINAL = "pidsumkova_200"
@@ -28,14 +28,9 @@ OUT = os.path.join(BASE, "DATA_FOR_DIPLOMA.md")
 
 
 def point_coords():
-    """Координати точок, м: x — від лівої стінки (ширина 1,8 м), y — від дверей углиб (довжина 3,6 м),
-    z — від поду. Беруться зі схеми skhema.PX / skhema.LEVELS."""
-    z = {}
-    for title, pts in LEVELS:
-        h = float(title.split("·")[1].replace("м", "").replace(",", ".").strip())
-        for n in pts:
-            z[n] = h
-    return {n: (PX[n][0] * PHYS["W"], (1 - PX[n][1]) * PHYS["L"], z[n]) for n in range(1, 10)}
+    """Координати точок, м: X — глибина від дверей (0…3,6 м), Y — ширина від лівої стінки (0…1,8 м),
+    Z — висота від поду (skhema.COORDS)."""
+    return dict(COORDS)
 
 
 def run_tests():
@@ -93,7 +88,6 @@ def write(rdir):
       "в основні таблиці цього файлу не входять.")
     w("")
 
-    # 1
     w("## 1. Вихідні параметри")
     w("")
     w("### 1.1 Режим")
@@ -138,18 +132,20 @@ def write(rdir):
     w("|---|---|---|---|---|---|---|")
     for p in PART_NAMES:
         m, A = geo[p]
-        w(f"| {p} | {desc[p].format(*[x * 1000 for x in dims[p]])} | П{params[p]} | {c(m, 2)} | {c(A, 3)} | {c(m / A, 1)} | "
-          f"{c(m / A * c_steel(190) / (PHYS['h_part'] + h_r), 0)} |")
+        w(f"| {p} | {desc[p].format(*[x * 1000 for x in dims[p]])} | П{params[p]} | {c(m, 3)} | {c(A, 4)} | {c(m / A, 1)} | "
+          f"{c(time_constant(p), 0)} |")
+    tube0 = time_constant("Труба", ph=dict(PHYS, tube_inner_eff=0.0))
+    w(f"\nТруба: прийнято {c(100 * PHYS['tube_inner_eff'], 0)} % ефективної внутрішньої поверхні; чутливість — при 0 % "
+      f"τ = {c(tube0, 0)} с. Основна партія {c(PHYS['m_load'], 0)} кг — без маси контрольних зразків.")
     w(f"\nТепловіддача виробів: h = {c(PHYS['h_part'], 0)} Вт/(м²·К) + випромінювання ε = {c(PHYS['eps_part'], 2)} "
       f"(h_вип = {c(h_r, 1)} Вт/(м²·К) при 190 °C); c сталі = 450 + 0,28·T Дж/(кг·К).")
     w("")
 
-    # 2
     w("## 2. Вимірювальні точки")
     w("")
-    w("Початок координат — лівий нижній кут біля дверей: x — по ширині (0…1,8 м), y — від дверей углиб (0…3,6 м), z — висота від поду.")
+    w("Осі: X — глибина від дверей (0…3,6 м), Y — ширина від лівої стінки (0…1,8 м), Z — висота від поду (0…2,0 м).")
     w("")
-    w("| Канал | Призначення | x, м | y, м | z, м | Розташування | CS ESP32 |")
+    w("| Канал | Призначення | X, м | Y, м | Z, м | Розташування | CS ESP32 |")
     w("|---|---|---|---|---|---|---|")
     pc = point_coords()
     for i, n in enumerate(AIR):
@@ -159,75 +155,94 @@ def write(rdir):
         x, y, z = pc[params[p]]
         w(f"| {p} | метал (контактна ТП) | {c(x, 2)} | {c(y, 2)} | {c(z, 2)} | біля П{params[p]} | GPIO{CS_PINS[p]} |")
     w("")
-    w("Датчики: термопари K клас 1 (КТМС Ø1,5 мм), Adafruit 3263 (MAX31856), ESP32, SPI: SCK GPIO18, MISO GPIO19, MOSI GPIO23.")
+    w(f"Датчики: термопари K клас 1; повітря — відкритий спай ефективного діаметра {c(MEAS['d_air'] * 1000, 1)} мм "
+      f"(τ ≈ {c(tau_air(190), 1)} с при 190 °C, розрахунок); метал — пружинне кріплення, контактна площадка "
+      f"Ø{MEAS['d_pad'] * 1000:.0f} мм. Adafruit 3263 (MAX31856, усереднення 4 перетворень), ESP32, SPI: SCK GPIO18, "
+      "MISO GPIO19, MOSI GPIO23; реєстрація 1 с, діапазон 0–250 °C. Параметри теплообміну датчиків — розрахункові допущення.")
     w("")
 
-    # 3
     w("## 3. Калібрування")
     w("")
     cond = cal_full["conditions"]
     w("| Параметр | Значення |")
     w("|---|---|")
-    w(f"| Точки | {', '.join(c(T, 0) for T in cal_full['ref_points'])} °C |")
+    w(f"| Точки | {', '.join(c(T, 0) for T in cal_full['ref_points'])} °C; незалежна контрольна точка "
+      f"{c(cal_full['control_point'], 0)} °C (у МНК не входить) |")
+    w(f"| Ідентифікатор / походження | {cal_full['id']} / {cal_full['source']} |")
     w(f"| Еталон | Pt100 + вимірювач, U = {c(cond['U_ref'], 2)} °C (k = 2) |")
     w(f"| Калібратор | неоднорідність ±{c(cond['block_nonunif'], 2)} °C, нестабільність ±{c(cond['block_stab'], 2)} °C |")
     w(f"| Відліків у точці | {cond['n_samples']} (1 Гц) |")
     w(f"| T холодного спаю | {c(MEAS['T_cj_cal'], 0)} °C |")
     w(f"| Модель поправки | {cal_full['formula']}, МНК |")
     w("")
-    w("| Канал | " + " | ".join(f"Δ{int(T)} до, °C" for T in REF_POINTS) + " | a, °C | b | s₁, °C | s_зал, °C | макс. залишок, °C |")
-    w("|---|" + "---|" * (len(REF_POINTS) + 5))
+    w("| Канал | " + " | ".join(f"Δ{int(T)} до, °C" for T in REF_POINTS)
+      + " | a, °C | b | s₁, °C | s_зал, °C | макс. залишок, °C | Δ190 після поправки, °C |")
+    w("|---|" + "---|" * (len(REF_POINTS) + 6))
     for n in CHANNELS:
         r = cal[n]
         w(f"| {n} | " + " | ".join(c(e, 3) for e in r["errors"]) + f" | {c(r['a'], 5)} | {c(r['b'], 7)} | "
-          f"{c(r['s_pooled'], 4)} | {c(r['s_res'], 4)} | {c(r['max_resid'], 4)} |")
+          f"{c(r['s_pooled'], 4)} | {c(r['s_res'], 4)} | {c(r['max_resid'], 4)} | {c(r['control']['error'], 3)} |")
     w("")
     w(f"Таблиця: `{rel}/kalibrovka.csv`, графік: `{rel}/4_kalibrovka.png`, коефіцієнти: `{rel}/dani/kalibrovka_sim.json`.")
     w("")
 
-    # 4
     w("## 4. Бюджет невизначеності")
     w("")
-    reg = b["inputs"]["UNC"]
-    w(f"Умови режиму з моделі: T_nom = {c(reg['T_nom'], 1)} °C, ΔT повітря–поверхні (випромінювання) = {c(reg['dT_env'], 1)} К, "
-      f"ΔT повітря–метал при досягненні порогу = {c(reg['dT_air_metal'], 1)} К. Контактна ТП: β = {c(contact_beta(190), 3)} "
-      f"(площадка Ø{MEAS['d_pad'] * 1000:.0f} мм, h_к = {c(MEAS['h_contact'], 0)} Вт/(м²·К)).")
+    mc = b.get("model_check", {})
+    w(f"Бюджет складено зі складових для базових умов (уставка 200 °C); на інші умови автоматично не поширюється. "
+      f"k = {c(b['k'], 0)}. Розрахункові U округлено в бік збільшення до прийнятих значень; проєктна межа "
+      f"U ≤ {c(b['inputs']['U_LIMIT'], 1)} °C.")
     w("")
     for g, title in (("air", "Повітря"), ("metal", "Метал")):
         ch = b["channels"][b[g]["worst"]]
         tot = sum(x["u"] ** 2 for x in ch["rows"])
-        w(f"### 4.{1 if g == 'air' else 2} {title} (канал з найбільшою U — {b[g]['worst']})")
+        w(f"### 4.{1 if g == 'air' else 2} {title}")
         w("")
-        w("| Позн. | Складова | Тип | Розподіл | Межа / оцінка, °C | u_i, °C | Внесок, % | ν_i |")
+        w("| Позн. | Складова | Тип | Розподіл | Межа / значення, °C | u_i, °C | Внесок, % | ν_i |")
         w("|---|---|---|---|---|---|---|---|")
         for x in ch["rows"]:
             nu = "∞" if x["nu"] in ("inf", math.inf) else str(int(float(x["nu"])))
-            w(f"| {x['sym']} | {x['name']} | {x['type']} | {x['dist']} | {c(x['limit'], 4)} | {c(x['u'], 4)} | "
+            lim = c(x["limit"], 8) if x["limit"] < 0.01 else c(x["limit"], 3)
+            w(f"| {x['sym']} | {x['name']} | {x['type']} | {x['dist']} | {lim} | {c(x['u'], 4)} | "
               f"{c(100 * x['u'] ** 2 / tot, 1)} | {nu} |")
         nu_eff = ch["nu_eff"]
         nu_eff = "∞" if nu_eff in ("inf", math.inf) else str(int(float(nu_eff)))
         w(f"| **u_c** | | | | | **{c(ch['uc'], 4)}** | 100 | ν_eff = {nu_eff} |")
-        w(f"| **U (k = {c(b['k'], 0)})** | | | | | **{c(ch['U'], 3)}** | | |")
+        w(f"| **U (k = {c(b['k'], 0)})** | розрахункова | | | | **{c(ch['U'], 3)}** | | |")
+        w(f"| **U прийнята** | | | | | **{c(b[g]['U'], 1)}** | | |")
         w("")
-    w("### 4.3 Підсумок")
+    th = b["thresholds"]
+    w("### 4.3 Пороги")
     w("")
     w("| Величина | Значення |")
     w("|---|---|")
-    w(f"| U повітря (k = 2) | **{c(b['air']['U'], 2)} °C** |")
-    w(f"| U металу (k = 2) | **{c(b['metal']['U'], 2)} °C** |")
-    w(f"| Поріг початку витримки T_пор = {c(PAINT['T_metal'], 0)} + U_метал | **{c(b['threshold'], 2)} °C** |")
+    w(f"| U повітря (k = 2): розрахункова / прийнята | {c(b['air']['U_calc'], 3)} / **{c(b['air']['U'], 1)} °C** |")
+    w(f"| U металу (k = 2): розрахункова / прийнята | {c(b['metal']['U_calc'], 3)} / **{c(b['metal']['U'], 1)} °C** |")
+    w(f"| Діагностичний поріг повітря {c(PAINT['T_metal'], 0)} + U_пов | **{c(th['air_limit'], 1)} °C** |")
+    w(f"| Нижній поріг металу {c(PAINT['T_metal'], 0)} + U_мет (нижня оцінка витримки) | **{c(th['lower'], 1)} °C** |")
+    w(f"| Поріг оцінки можливого перевищення часу {c(PAINT['T_metal'], 0)} − U_мет (верхня оцінка) | **{c(th['upper'], 1)} °C** |")
     w("")
-    w("U за каналами:")
+    chk = b["calibration_check"]
+    bad = [i for i in chk["items"] if not i[3]]
+    w(f"Перевірка припущень бюджету за результатами калібрування ({len(chk['items'])} умов: повторюваність, залишок поправки, "
+      f"контрольна точка, еталон): " + ("усі виконано." if chk["ok"] else "не виконано — " + "; ".join(i[0] for i in bad) + "."))
+    if mc:
+        w("")
+        w("Методичні похибки моделі вимірювального каналу в базовому режимі (розрахунок, лише sim):")
+        w("")
+        w("| Складова | ΔT з моделі, К | Межа з моделі, °C | Межа в бюджеті, °C | Виконано |")
+        w("|---|---|---|---|---|")
+        for g, name in (("air", "випромінювання (повітря)"), ("metal", "контакт (метал)")):
+            if g in mc:
+                v = mc[g]
+                w(f"| {name} | {c(v['dT'], 1)} | {c(v['model'], 3)} | {c(v['limit'], 2)} | {'так' if v['ok'] else 'ні'} |")
+        w(f"\nКонтактна ТП: β = {c(contact_beta(190), 3)} (площадка Ø{MEAS['d_pad'] * 1000:.0f} мм, "
+          f"h_к = {c(MEAS['h_contact'], 0)} Вт/(м²·К), пружинне притискання).")
     w("")
-    w("| " + " | ".join(CHANNELS) + " |")
-    w("|" + "---|" * len(CHANNELS))
-    w("| " + " | ".join(c(b["channels"][n]["U"], 2) for n in CHANNELS) + " |")
-    w("")
-    w(f"Таблиці: `{rel}/neviznachenist_povitria.csv`, `{rel}/neviznachenist_metal.csv`, `{rel}/neviznachenist_kanaly.csv`; "
-      f"графік `{rel}/5_neviznachenist.png`; повний бюджет `{rel}/neviznachenist.json`.")
+    w(f"Таблиці: `{rel}/neviznachenist_povitria.csv`, `{rel}/neviznachenist_metal.csv`, `{rel}/neviznachenist_kanaly.csv`, "
+      f"`{rel}/neviznachenist_perevirka.csv`; графік `{rel}/5_neviznachenist.png`; повний бюджет `{rel}/neviznachenist.json`.")
     w("")
 
-    # 5
     w("## 5. Порожня камера")
     w("")
     w("| Показник | Значення |")
@@ -236,8 +251,13 @@ def write(rdir):
     w(f"| Просторова неоднорідність Δt | **{c(empty['dT'], 2)} °C** ({empty['hottest']} − {empty['coldest']}) |")
     w(f"| Найбільший миттєвий розкид | {c(empty['dT_inst'], 2)} °C |")
     w(f"| Часова нестабільність σ_t (макс.) | **{c(empty['sigma_t'], 3)} °C** ({empty['sigma_t_point']}) |")
+    w(f"| Сталий режим (повне достовірне вікно {STEADY_MIN} хв, ±{c(HEAT_TOL, 0)} °C) | "
+      f"{'так' if empty['steady']['ok'] else 'ні'} (макс. відхилення {c(empty['steady']['max_dev'], 2)} °C) |")
     w(f"| Час прогріву (±{c(HEAT_TOL, 0)} °C від сталих значень) | **{c(empty['heat_min'])} хв** |")
-    w(f"| Регулятор / відхилення від середньої | {c(empty['ctrl'], 2)} / {c(empty['ctrl_dev'], 2)} °C |")
+    w(f"| Діагностичний поріг повітря / точки з мінімумом нижче | {c(empty['air_limit'], 1)} °C / "
+      f"{', '.join(empty['cold_points']) or 'немає'} |")
+    if empty["ctrl"] is not None:
+        w(f"| Регулятор (модель) / відхилення від середньої | {c(empty['ctrl'], 2)} / {c(empty['ctrl_dev'], 2)} °C |")
     w("")
     w("| Точка | Розташування | Середня, °C | Мін, °C | Макс, °C | σ_t, °C |")
     w("|---|---|---|---|---|---|")
@@ -249,45 +269,51 @@ def write(rdir):
       f"дані `{rel}/dani/0_porozhnia.csv`.")
     w("")
 
-    # 6
     w("## 6. Цикли з виробами")
     w("")
-    w(f"Поріг витримки {c(b['threshold'], 2)} °C, норма {c(PAINT['hold_min'], 0)}–{c(PAINT['hold_max'], 0)} хв неперервно; "
+    w(f"Режим {c(PAINT['hold_min'], 0)}–{c(PAINT['hold_max'], 0)} хв. Нижня оцінка — найдовший неперервний інтервал "
+      f"T ≥ {c(th['lower'], 1)} °C, верхня — сумарний можливий час T ≥ {c(th['upper'], 1)} °C (ковзне середнє "
+      f"{FILTER_N} відліків, тривалості за мітками часу, невизначеність тривалості {TIME_U_PERIODS} с); "
       "час відлічується від завантаження.")
     w("")
     w("### 6.1 Поле повітря")
     w("")
-    w("| Цикл | Середня, °C | Δt, °C | σ_t, °C | Прогрів камери, хв | Відновлення після завантаження, хв |")
-    w("|---|---|---|---|---|---|")
+    w("| Цикл | Середня, °C | Δt, °C | σ_t, °C | Прогрів камери, хв | Сталий режим перед завантаженням | "
+      "Відновлення після завантаження, хв | Точки з мінімумом < діагн. порогу |")
+    w("|---|---|---|---|---|---|---|---|")
     for i, r in enumerate(cycles):
-        w(f"| {i + 1} | {c(r['T_mean'], 2)} | {c(r['dT'], 2)} | {c(r['sigma_t'], 3)} | {c(r['heat_min'])} | {c(r['recover_min'])} |")
+        pre = r.get("preload_steady") or {}
+        w(f"| {i + 1} | {c(r['T_mean'], 2)} | {c(r['dT'], 2)} | {c(r['sigma_t'], 3)} | {c(r['heat_min'])} | "
+          f"{'так' if pre.get('ok') else 'ні'} (макс. відхилення {c(pre.get('max_dev'), 2)} °C) | {c(r['recover_min'])} | "
+          f"{', '.join(r['cold_points']) or 'немає'} |")
     w("")
     for i, r in enumerate(cycles):
         v = meta[f"{i + 1}_vyroby"]["variation"]
         w(f"### 6.{i + 2} Цикл {i + 1} (seed {v['seed']}, T цеху {c(v['t_ceh'])} °C, двері "
           f"{params['door_s'] + v['door_ds']} с, партія ×{c(v['m_load'], 2)})")
         w("")
-        w("| Виріб | Точка | Прогрів до порогу, хв | Неперервна витримка, хв | Tmax, °C | Результат |")
-        w("|---|---|---|---|---|---|")
+        w("| Виріб | Точка | Досягнення нижнього порогу, хв | Нижня оцінка, хв | Верхня оцінка, хв | Tmax, °C | Класифікація |")
+        w("|---|---|---|---|---|---|---|")
         for p in PART_NAMES:
             x = r["parts"][p]
             w(f"| {p} | П{params[p]} | {c(x['reach_min']) if x['reach_min'] is not None else 'не досягає'} | "
-              f"{c(x['hold_min'])} | {c(x['Tmax'])} | {x['verdict']} |")
+              f"{c(x['lower_min']) if x['lower_min'] else NOT_REACHED} | {c(x['upper_min']) if x['upper_min'] else NOT_REACHED} | {c(x['Tmax'])} | {x['status']} |")
         w("")
     w("### 6.5 Зведення трьох циклів")
     w("")
-    w("| Виріб | Прогрів до порогу, хв (1 / 2 / 3) | Витримка, хв (1 / 2 / 3) | Tmax, °C (1 / 2 / 3) | Результат |")
-    w("|---|---|---|---|---|")
+    w("| Виріб | Досягнення нижнього порогу, хв (1 / 2 / 3) | Нижня оцінка, хв (1 / 2 / 3) | Верхня оцінка, хв (1 / 2 / 3) | "
+      "Tmax, °C (1 / 2 / 3) | Класифікація |")
+    w("|---|---|---|---|---|---|")
     for p in PART_NAMES:
         xs = [r["parts"][p] for r in cycles]
         w(f"| {p} | " + " / ".join(c(x["reach_min"]) if x["reach_min"] is not None else "—" for x in xs) + " | "
-          + " / ".join(c(x["hold_min"]) for x in xs) + " | " + " / ".join(c(x["Tmax"]) for x in xs) + " | "
-          + " / ".join(x["verdict"] for x in xs) + " |")
+          + " / ".join(c(x["lower_min"]) if x["lower_min"] else NOT_REACHED for x in xs) + " | " + " / ".join(c(x["upper_min"]) if x["upper_min"] else NOT_REACHED for x in xs) + " | "
+          + " / ".join(c(x["Tmax"]) for x in xs) + " | " + " / ".join(x["status"] for x in xs) + " |")
     ok_all = all(r["ok"] for r in cycles)
     w("")
-    w(f"**Перевірка режиму:** " + ("усі вироби в нормі в усіх циклах." if ok_all else
-      "режим не забезпечує норму витримки для всіх виробів — " + "; ".join(
-          f"{p}: " + ", ".join(sorted(set(r['parts'][p]['verdict'] for r in cycles))) for p in PART_NAMES) + "."))
+    w(f"**Перевірка режиму:** " + ("виконання режиму підтверджено для всіх виробів у всіх циклах." if ok_all else
+      "виконання режиму підтверджено не для всіх виробів — " + "; ".join(
+          f"{p}: " + ", ".join(sorted(set(r['parts'][p]['status'] for r in cycles))) for p in PART_NAMES) + "."))
     w("")
     w(f"Файли: `{rel}/vyroby_seriia.csv`, `{rel}/pole_seriia.csv`, `{rel}/6_vytrymka_seriia.png`, "
       f"`{rel}/N_vyroby/` (`vyroby.csv`, `pokaznyky.csv`, `povitria.csv`, `1_povitria.png`, `2_vyroby.png`, `3_tochky.png`); "
@@ -298,7 +324,6 @@ def write(rdir):
         w(f"Перевірка покриття U за дійсними температурами моделі: `{rel}/pokryttia_U.csv`.")
         w("")
 
-    # 7
     w("## 7. Формули")
     w("")
     w("**Теплова модель (зосереджені ємності, Δτ = 0,5 с):**")
@@ -320,30 +345,27 @@ def write(rdir):
     w("**Калібрування:** T' = a + b·T; b = Σ(x − x̄)(y − ȳ)/Σ(x − x̄)², a = ȳ − b·x̄; s_зал = √(Σr²/(n − 2)).")
     w("")
     w("**Невизначеність:** u_c = √(Σu_i²); U = k·u_c, k = 2; ν_eff = u_c⁴/Σ(u_i⁴/ν_i); рівномірний розподіл u = a/√3; "
-      "u_вип: a = |ε·σ·((T − ΔT_ок)⁴ − T⁴)|/(h_д + 4εσT³); u_конт: a = β·ΔT_пов–м; u_ХС: a = k_ХС·ΔT_ХС + a_град; "
-      "u_ет = √((U_ет/2)² + (a_н/√3)² + (a_с/√3)²).")
+      "значення складових — розділ 3; перевірка методичних похибок моделі: "
+      "випромінювання a = |ε·σ·((T − ΔT_ок)⁴ − T⁴)|/(h_д + 4εσT³), контакт a = β·ΔT_пов–м.")
     w("")
-    w("**Поріг витримки:** T_пор = T_фарби + U_метал.")
+    w("**Пороги:** T_пов,діагн = T_фарби + U_пов; T_ниж = T_фарби + U_мет; T_верх = T_фарби − U_мет.")
     w("")
     w(f"**Показники:** Δt = max_i T̄_i − min_i T̄_i (середні за останні {STEADY_MIN} хв, 9 точок повітря); "
       f"σ_t = max_i √(Σ(T_ij − T̄_i)²/(n − 1)) у тому ж вікні; час прогріву — момент, після якого всі 9 точок лишаються в межах "
       f"±{c(HEAT_TOL, 0)} °C від своїх сталих середніх (для циклів — до завантаження); відновлення — те саме після завантаження; "
-      "прогрів виробу — час від завантаження до першого T ≥ T_пор; неперервна витримка — найдовший інтервал T ≥ T_пор; "
-      f"результат: < {c(PAINT['hold_min'], 0)} хв — «Не догрітий», > {c(PAINT['hold_max'], 0)} хв — «Перетримка», інакше «Норма».")
+      f"сталий режим — повне достовірне вікно {STEADY_MIN} хв, усі точки в межах ±{c(HEAT_TOL, 0)} °C від своїх середніх; "
+      f"метал — ковзне середнє {FILTER_N} послідовних достовірних відліків, віднесене до середньої мітки вікна; "
+      "нижня оцінка t_ниж — найдовший неперервний інтервал T ≥ T_ниж, верхня t_верх — сума інтервалів T ≥ T_верх; "
+      "пропуски і недостовірні відліки розривають інтервали; δt = 2 с. "
+      f"Класифікація: t_ниж − δt > {c(PAINT['hold_max'], 0)} — «Перетримка»; t_ниж < {c(PAINT['hold_min'], 0)} — "
+      f"«Недотримка» (t_ниж = 0 — «Не досяг температури»); t_ниж − δt ≥ {c(PAINT['hold_min'], 0)} і t_верх + δt ≤ {c(PAINT['hold_max'], 0)} — «Норма»; "
+      "інакше — «Можлива перетримка»; недостовірні дані, відсутність калібрування або умови поза бюджетом — "
+      "«Підтвердження неможливе».")
     w("")
 
-    # 8
     w("## 8. Зміни програми та тести")
     w("")
-    w("- Фізична модель печі (`model_pechi.py`): ТЕНи, повітря, обшивка, ізоляція, витяжка, двері, партія; вироби за геометрією зразків; енергетичний баланс.")
-    w("- Модель вимірювального каналу (`vymiriuvannia.py`, `termopara.py`): ТП K клас 1, MAX31856, холодний спай, випромінювання, контакт, інерція, шум.")
-    w("- Калібрування в 5 точках 50–250 °C з окремими файлами для симуляції й реальних вимірювань (`kalibrovka.py`).")
-    w("- Бюджет невизначеності окремо для повітря й металу з умовами режиму з моделі; поріг T_фарби + U_метал замість фіксованих 191,9 °C (`neviznachenist.py`).")
-    w("- Аналіз Δt, σ_t, прогріву, відновлення, неперервної витримки (`analiz.py`); звіти CSV/PNG (`zvit.py`).")
-    w("- Джерела `SimSource` / `Esp32Source` з однаковим форматом даних, прошивка ESP32 (`dzherela.py`, `esp32/`).")
-    w("- Серія експериментів з фіксованими seed і повним комплектом даних в одній папці (`eksperyment.py`, `dani_dyplom.py`).")
-    w("- Інтерфейс: вибір джерела, кнопка «Серія», час відкриття дверей, поріг з невизначеності; усі 12 каналів на графіках і схемі.")
-    w("- Окреме дослідження уставок 210/220 °C (`doslidzhennia.py`).")
+    w("Повний перелік змін за файлами — `CHANGELOG.md`.")
     w("")
     w(f"**Автоматичні тести** (`python -m unittest discover -s tests`): {tests}" + ("" if tests_ok else " — **ПОМИЛКА**"))
     w("")

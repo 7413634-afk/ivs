@@ -18,49 +18,51 @@ from konfig import AIR, PART_NAMES, CHANNELS
 from model_pechi import SIGMA
 
 MEAS = {
-    # MAX31856 (параметри з datasheet Maxim/Analog Devices)
-    "q_tc": 0.0078125,        # роздільність ТП, °C
-    "q_cj": 0.015625,         # роздільність датчика холодного спаю, °C
-    "gain_err": 0.0015,       # межа відносної похибки перетворення напруги (±0,15 %)
-    "offset_uV": 5.0,         # межа зміщення нуля, мкВ
-    "noise": 0.06,            # СКВ шуму одного відліку (усереднення 4 відліки, фільтр 50 Гц), °C
-    "cj_offset": 0.5,         # межа похибки датчика ХС при 25 °C, °C (datasheet: ±0,7 °C у −20…85 °C)
-    "cj_tempco": 0.01,        # межа температурної залежності похибки ХС, °C/°C
-    "cj_grad": 0.10,          # межа градієнта клема–датчик ХС, °C
-    # Термопара K, клас 1 (IEC 60584-1)
-    "tc_dev0": 0.8,           # межа відхилення при 0 °C, °C
-    "tc_dev250": 1.4,         # межа відхилення при 250 °C, °C (≤ допуску 1,5 °C)
-    "tc_nonlin": 0.05,        # межа нелінійної складової відхилення, °C
-    "drift_year": 0.2,        # межа дрейфу за міжкалібрувальний інтервал (1 рік) при t ≤ 250 °C, °C
-    # Методичні похибки
-    "d_probe": 0.0015,        # діаметр термопари КТМС, м
-    "v_air": 1.0,             # швидкість повітря біля датчика, м/с (вихідні дані печі: 1,0 м/с біля виробів)
-    "eps_probe": 0.8,         # ступінь чорноти окисленої оболонки
-    "tau_air": 9.0,           # постійна часу датчика повітря, с
-    # Контактна ТП на металі: магнітний поверхневий зонд — спай у сталевій контактній площадці Ø d_pad,
-    # притиснутій до неізольованої ділянки металу; оболонка КТМС і верх площадки омиваються повітрям.
-    # Частка β = R_к / (R_к + R_пов) різниці «повітря − поверхня» потрапляє в показ.
-    "d_pad": 0.010,           # діаметр контактної площадки, м
-    "h_contact": 500.0,       # контактна теплопровідність у місці кріплення термопари до металу, Вт/(м²·К); залежить від стану поверхні й притискання (500…1000), прийнято 500
-    "k_metal": 50.0,          # теплопровідність сталі виробу (опір розтікання), Вт/(м·К)
-    "h_pad": 25.0,            # тепловіддача від відкритого верху площадки до повітря, Вт/(м²·К)
-    "k_sheath": 18.0,         # ефективна теплопровідність КТМС Ø1,5 мм (оболонка 12Х18Н10Т + MgO + жили), Вт/(м·К)
-    "tau_metal": 4.0,         # постійна часу контактної ТП, с
-    # Умови холодного спаю
-    "T_cj_cal": 22.0,         # під час калібрування (лабораторія)
-    "T_cj_work": 27.0,        # під час роботи (шафа ESP32 біля печі), повільно зростає на +3 °C
+    "q_tc": 0.0078125,
+    "q_cj": 0.015625,
+    "gain_err": 0.0015,
+    "offset_uV": 5.0,
+    "noise": 0.047,
+    "cj_offset": 0.5,
+    "cj_tempco": 0.01,
+    "cj_grad": 0.10,
+    "tc_dev0": 0.8,
+    "tc_dev250": 1.4,
+    "tc_nonlin": 0.05,
+    "drift_year": 0.2,
+    "d_air": 0.0005,
+    "v_air": 1.0,
+    "eps_probe": 0.8,
+    "rho_c_junction": 4.0e6,
+    "d_sheath": 0.0015,
+    "d_pad": 0.010,
+    "h_contact": 500.0,
+    "k_metal": 50.0,
+    "h_pad": 25.0,
+    "k_sheath": 18.0,
+    "tau_metal": 4.0,
+    "T_cj_cal": 22.0,
+    "T_cj_work": 27.0,
 }
 
 
-def h_probe(T_air, m=MEAS):
-    """Коефіцієнт тепловіддачі до циліндричного датчика (Чурчилль–Бернштейн спрощено, Re < 1e4)."""
+def h_probe(T_air, m=MEAS, d=None):
+    """Коефіцієнт тепловіддачі до циліндричного елемента діаметра d (за замовчуванням — спай повітря)
+    (Чурчилль–Бернштейн спрощено, Re < 1e4)."""
+    d = d or m["d_air"]
     Tk = T_air + 273.15
-    nu = 1.458e-6 * Tk ** 1.5 / (Tk + 110.4) / (101325 / (287.05 * Tk))  # Сазерленд / густина
+    nu = 1.458e-6 * Tk ** 1.5 / (Tk + 110.4) / (101325 / (287.05 * Tk))
     k = 0.0241 * (Tk / 273.15) ** 0.81
-    Re = m["v_air"] * m["d_probe"] / nu
+    Re = m["v_air"] * d / nu
     Pr = 0.70
     Nu = 0.3 + 0.62 * Re ** 0.5 * Pr ** (1 / 3) / (1 + (0.4 / Pr) ** (2 / 3)) ** 0.25
-    return Nu * k / m["d_probe"]
+    return Nu * k / d
+
+
+def tau_air(T_air=190.0, m=MEAS):
+    """Постійна часу відкритого спаю (зосереджена ємність, циліндр): τ = ρc·d / (4·(h + h_r)), с."""
+    hr = 4 * m["eps_probe"] * SIGMA * (T_air + 273.15) ** 3
+    return m["rho_c_junction"] * m["d_air"] / (4 * (h_probe(T_air, m) + hr))
 
 
 def radiation_error(T_air, T_env, m=MEAS):
@@ -76,10 +78,10 @@ def contact_resistances(T_air=190.0, m=MEAS):
     R_р  = 1/√(h·P·k·A)                               — оболонка ТП як нескінченне ребро;
     R_пл = 1/(h_пл·A_пл)                              — відкритий верх площадки;
     R_пов = R_р ∥ R_пл."""
-    d, dp = m["d_probe"], m["d_pad"]
+    d, dp = m["d_sheath"], m["d_pad"]
     A_pad = math.pi * dp * dp / 4
     R_c = 1.0 / (m["h_contact"] * A_pad) + 1.0 / (4 * m["k_metal"] * dp / 2)
-    R_fin = 1.0 / math.sqrt(h_probe(T_air, m) * math.pi * d * m["k_sheath"] * math.pi * d * d / 4)
+    R_fin = 1.0 / math.sqrt(h_probe(T_air, m, d) * math.pi * d * m["k_sheath"] * math.pi * d * d / 4)
     R_pad = 1.0 / (m["h_pad"] * A_pad)
     R_air = 1.0 / (1.0 / R_fin + 1.0 / R_pad)
     return {"R_c": R_c, "R_fin": R_fin, "R_pad": R_pad, "R_air": R_air}
@@ -104,7 +106,7 @@ class Hardware:
         for name in CHANNELS:
             self.ch[name] = {
                 "e0": u(m["tc_dev0"]), "e250": u(m["tc_dev250"]), "enl": u(m["tc_nonlin"]),
-                "drift": u(1.0),                       # частка межі дрейфу
+                "drift": u(1.0),
                 "gain": u(m["gain_err"]), "off_mV": u(m["offset_uV"]) / 1000,
                 "cj0": u(m["cj_offset"]), "cj1": u(m["cj_tempco"]), "cjg": u(m["cj_grad"]),
             }
@@ -114,7 +116,7 @@ class Channel:
     def __init__(self, name, hw, rng, m=MEAS):
         self.name, self.e, self.rng, self.m = name, hw.ch[name], rng, m
         self.metal = name in PART_NAMES
-        self.sensor = None                       # температура чутливого елемента (з інерцією)
+        self.sensor = None
 
     def tc_deviation(self, T, age_years=0.0):
         e = self.e
@@ -126,8 +128,8 @@ class Channel:
         """Показ MAX31856, °C, для температури гарячого спаю T_junction і холодного T_cj."""
         e, m = self.e, self.m
         T_hot = T_junction + self.tc_deviation(T_junction, age_years)
-        T_cj_term = T_cj + e["cjg"]                                  # температура клем
-        v = tc.emf(T_hot) - tc.emf(T_cj_term)                        # напруга на вході
+        T_cj_term = T_cj + e["cjg"]
+        v = tc.emf(T_hot) - tc.emf(T_cj_term)
         v = v * (1 + e["gain"]) + e["off_mV"]
         cj_meas = T_cj + e["cj0"] + e["cj1"] * (T_cj - 25.0)
         cj_meas = round(cj_meas / m["q_cj"]) * m["q_cj"]
@@ -141,7 +143,7 @@ class Channel:
         if self.metal:
             target, tau = T_true + contact_error(T_true, T_cond, m), m["tau_metal"]
         else:
-            target, tau = T_true + radiation_error(T_true, T_cond, m), m["tau_air"]
+            target, tau = T_true + radiation_error(T_true, T_cond, m), tau_air(T_true, m)
         if self.sensor is None:
             self.sensor = target
         self.sensor += (target - self.sensor) * (1 - math.exp(-dt / tau))
@@ -171,7 +173,7 @@ class MeasuringSystem:
             cjs.append(cj)
         for n in PART_NAMES:
             st = state["parts"][n]
-            if st is None:                       # виріб ще не завантажено: датчик у повітрі цеху
+            if st is None:
                 self.ch[n].sensor = None
                 v, cj = self.ch[n].max31856(state["t_ceh"], Tcj, self.age)
             else:

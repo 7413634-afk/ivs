@@ -1,10 +1,3 @@
-// ІВС температурного поля печі полімеризації: ESP32 + 12 × Adafruit 3263 (MAX31856), термопари K.
-// Спільна шина SPI: SCK = GPIO18, MISO = GPIO19, MOSI = GPIO23; індивідуальні CS — див. CS[].
-// Вихід через USB (115200 бод), 1 рядок на секунду:
-//   D;<мс від старту>;T1..T12;CJ1..CJ12;<маска помилок, hex>
-// Порядок каналів: П1..П9 (повітря), Лист, Труба, Опора. Формат розбирає dzherela.parse_line().
-// Бібліотека: Adafruit MAX31856 (Arduino Library Manager).
-// GPIO5 і GPIO15 — strapping-піни ESP32: CS у неактивному стані HIGH, що не заважає завантаженню.
 
 #include <SPI.h>
 #include <Adafruit_MAX31856.h>
@@ -18,7 +11,7 @@ bool present[N];
 
 void setup() {
   Serial.begin(115200);
-  for (int i = 0; i < N; i++) {          // усі CS у HIGH до ініціалізації шини
+  for (int i = 0; i < N; i++) {
     pinMode(CS[i], OUTPUT);
     digitalWrite(CS[i], HIGH);
   }
@@ -51,7 +44,7 @@ void loop() {
     if (!present[i]) { T[i] = NAN; CJ[i] = NAN; fault |= (1 << i); continue; }
     T[i] = tc[i]->readThermocoupleTemperature();
     CJ[i] = tc[i]->readCJTemperature();
-    if (tc[i]->readFault()) fault |= (1 << i);       // обрив, вихід за діапазон, перенапруга
+    if (tc[i]->readFault()) fault |= (1 << i);
   }
   Serial.print("D;");
   Serial.print(now);

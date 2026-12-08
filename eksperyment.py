@@ -1,7 +1,7 @@
 """Серія модельних експериментів (відтворювана, фіксовані seed):
 
   1) калібрування 12 каналів у точках 50…250 °C, коефіцієнти a, b;
-  2) бюджет невизначеності окремо для повітря і металу, поріг витримки T_фарби + U_метал;
+  2) бюджет невизначеності окремо для повітря і металу (базові умови), пороги 191,5 / 192,1 / 187,9 °C;
   3) цикл порожньої камери;
   4) три повторні цикли з виробами (різні реалізації шуму, T цеху, тривалість відкриття дверей, маса партії);
   5) аналіз, перевірка покриття U за дійсними значеннями моделі, CSV, графіки, підсумковий звіт.
@@ -13,7 +13,7 @@ import math
 import os
 from datetime import datetime
 
-from analiz import analyze, coverage
+from analiz import analyze, coverage, hold_text
 from dzherela import SimSource
 from kalibrovka import calibrate
 from konfig import PAINT, PART_NAMES, data_dir, report_dir, write_json, cal_file
@@ -23,7 +23,6 @@ from zapys import Recorder, run_cycle
 from zvit import make_report, calibration_tables, budget_tables, series_tables, c
 
 EMPTY_SEED = 100
-# Відмінності повторних циклів (умови, які в цеху не повторюються точно)
 REPEATS = [
     {"seed": 101, "t_ceh": 20.0, "door_ds": 0, "m_load": 1.00, "age_years": 0.05},
     {"seed": 102, "t_ceh": 18.5, "door_ds": 15, "m_load": 1.05, "age_years": 0.06},
@@ -40,13 +39,14 @@ def run_series(params=None, out_name=None, log=print):
 
     log("Калібрування 12 каналів…")
     cal = calibrate(mode="sim")
-    from doslidzhennia import regime_budget          # бюджет для умов саме цього режиму
+    from doslidzhennia import regime_budget
     b, _ = regime_budget(dict(params, after_load_min=max(params["after_load_min"], 70)), cal)
     thr, U_air = b["threshold"], b["air"]["U"]
-    log(f"U повітря = {U_air:.2f} °C, U метал = {b['metal']['U']:.2f} °C, поріг = {thr:.2f} °C")
+    log(f"U повітря = {U_air:.1f} °C, U метал = {b['metal']['U']:.1f} °C, пороги {thr:.1f} / {b['thresholds']['upper']:.1f} °C")
     calibration_tables(rdir, cal)
     budget_tables(rdir, b)
-    common = {"threshold": thr, "U_air": U_air, "U_metal": b["metal"]["U"]}
+    common = {"thresholds": b["thresholds"], "threshold": thr, "U_air": U_air, "U_metal": b["metal"]["U"],
+              "budget_applicable": b["applicable"], "scope_notes": b["scope_notes"], "cal_id": b["cal_id"]}
 
     log("Цикл порожньої камери…")
     pe = dict(params, empty=True, empty_min=90)
@@ -78,7 +78,6 @@ def run_series(params=None, out_name=None, log=print):
                 "hw_seed": HW_SEED, "empty_seed": EMPTY_SEED, "repeats": REPEATS})
     write_json(os.path.join(rdir, "neviznachenist.json"), jsonable(b))
     write_json(os.path.join(os.path.dirname(cal_file("sim")), "neviznachenist_sim.json"), jsonable(b))
-    # повний комплект у одній папці: сирі ряди 1 Гц, метадані циклів, калібрування
     import shutil
     dani = os.path.join(rdir, "dani")
     os.makedirs(dani, exist_ok=True)
@@ -96,19 +95,23 @@ def write_summary(folder, params, cal, b, empty, loaded, covs):
          f"Уставка {params['setpoint']:g} °C, завантаження на {params['load_min']} хв, "
          f"цикл після завантаження {params['after_load_min']} хв. Розміщення: "
          + ", ".join(f"{p} — П{params[p]}" for p in PART_NAMES) + ".\n",
-         "## Невизначеність (k = 2)\n",
-         f"- Повітря: u_c = {c(b['air']['uc'], 3)} °C, **U = {c(b['air']['U'], 2)} °C** (канал {b['air']['worst']})",
-         f"- Метал: u_c = {c(b['metal']['uc'], 3)} °C, **U = {c(b['metal']['U'], 2)} °C** (канал {b['metal']['worst']})",
-         f"- Поріг початку витримки: {c(PAINT['T_metal'], 0)} + {c(b['metal']['U'], 2)} = **{c(b['threshold'], 2)} °C**\n",
+         "## Невизначеність (k = 2, базові умови)\n",
+         f"- Повітря: u_c = {c(b['air']['uc'], 3)} °C, U розр. = {c(b['air']['U_calc'], 3)} °C, **прийнято U = {c(b['air']['U'], 1)} °C**",
+         f"- Метал: u_c = {c(b['metal']['uc'], 3)} °C, U розр. = {c(b['metal']['U_calc'], 3)} °C, **прийнято U = {c(b['metal']['U'], 1)} °C**",
+         f"- Діагностичний поріг повітря {c(b['thresholds']['air_limit'], 1)} °C; нижній поріг металу "
+         f"**{c(b['thresholds']['lower'], 1)} °C**; поріг верхньої оцінки {c(b['thresholds']['upper'], 1)} °C\n",
          "## Порожня камера\n",
          f"- Δt = {c(empty['dT'], 2)} °C ({empty['hottest']} − {empty['coldest']}), σ_t = {c(empty['sigma_t'], 3)} °C, "
-         f"прогрів {c(empty['heat_min'])} хв\n",
+         f"прогрів {c(empty['heat_min'])} хв; сталий режим у останньому 15-хв вікні: {'так' if empty['steady']['ok'] else 'ні'}\n",
          "## Цикли з виробами\n",
-         "| Цикл | Δt, °C | σ_t, °C | Відновлення, хв | " + " | ".join(f"{p}: витримка, хв" for p in PART_NAMES) + " |",
-         "|---|---|---|---|" + "---|" * len(PART_NAMES)]
+         "| Цикл | Сталий режим перед завантаженням | Δt, °C | σ_t, °C | Відновлення, хв | "
+         + " | ".join(f"{p}: нижня…верхня, хв" for p in PART_NAMES) + " |",
+         "|---|---|---|---|---|" + "---|" * len(PART_NAMES)]
     for i, r in enumerate(loaded):
-        L.append(f"| {i + 1} | {c(r['dT'], 2)} | {c(r['sigma_t'], 3)} | {c(r['recover_min'])} | "
-                 + " | ".join(f"{c(r['parts'][p]['hold_min'])} ({r['parts'][p]['verdict'].lower()})" for p in PART_NAMES) + " |")
+        pre = r.get("preload_steady") or {}
+        L.append(f"| {i + 1} | {'так' if pre.get('ok') else 'ні'} | {c(r['dT'], 2)} | {c(r['sigma_t'], 3)} | {c(r['recover_min'])} | "
+                 + " | ".join(f"{hold_text(r['parts'][p]['lower_min'], r['parts'][p]['upper_min'], c, '…')} ({r['parts'][p]['status'].lower()})"
+                              for p in PART_NAMES) + " |")
     L.append("\n## Перевірка покриття U (лише симуляція)\n")
     for name, cv in covs:
         if cv:
