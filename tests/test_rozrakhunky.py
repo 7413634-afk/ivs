@@ -62,6 +62,67 @@ class TestKalibrovka(unittest.TestCase):
         self.assertEqual(simulate_readings(), simulate_readings())
 
 
+class TestKalibrovkaV20(unittest.TestCase):
+    def test_control_point_and_id(self):
+        from kalibrovka import CONTROL_POINT
+        d = tempfile.mkdtemp()
+        import kalibrovka as kb
+        old = kb.cal_file
+        kb.cal_file = lambda mode: os.path.join(d, f"k_{mode}.json")
+        try:
+            res = calibrate(mode="sim")
+            full = kb.load_calibration("sim", full=True)
+        finally:
+            kb.cal_file = old
+        self.assertEqual(len(res), 12)
+        self.assertTrue(full["id"].startswith("CAL-sim-"))
+        self.assertTrue(full["source"].startswith("model"))
+        for n in CHANNELS:
+            self.assertEqual(len(res[n]["resid"]), 5)
+            self.assertLess(abs(res[n]["control"]["error"]), 0.30)      # незалежна точка 190 °C
+            self.assertAlmostEqual(res[n]["control"]["T_ref"], CONTROL_POINT, delta=0.2)
+
+    def test_real_mode_rejects_model_data(self):
+        with self.assertRaises(ValueError):
+            calibrate(mode="real", save=False)                        # без файлу — не генерувати
+        with self.assertRaises(ValueError):
+            calibrate(simulate_readings(), mode="real", save=False)   # модельні відліки — заборонено
+
+    def test_csv_completeness(self):
+        from kalibrovka import readings_from_csv, ALL_POINTS
+        d = tempfile.mkdtemp()
+        path = os.path.join(d, "cal.csv")
+
+        def write(n_per_point, bad=False):
+            with open(path, "w", newline="", encoding="utf-8-sig") as f:
+                w = csv.writer(f, delimiter=";")
+                w.writerow(["T_еталон"] + CHANNELS)
+                for T in ALL_POINTS:
+                    for k in range(n_per_point):
+                        row = [f"{T + 0.01:.3f}"] + [f"{T + 0.3:.3f}"] * 12
+                        if bad and T == 100 and k == 5:
+                            row[3] = "nan"
+                        w.writerow(row)
+        write(60)
+        r = readings_from_csv(path)
+        self.assertTrue(r["source"].startswith("csv"))
+        calibrate(r, mode="real", save=False)
+        write(30)
+        with self.assertRaises(ValueError):
+            readings_from_csv(path)                                   # неповна точка
+        write(60, bad=True)
+        with self.assertRaises(ValueError):
+            readings_from_csv(path)                                   # недостовірний відлік
+
+    def test_budget_assumptions_hold_for_model_calibration(self):
+        from neviznachenist import check_calibration
+        import kalibrovka as kb
+        calibrate(simulate_readings(), save=False)
+        cal = calibrate(simulate_readings(), save=False)
+        full = {"channels": cal, "conditions": kb.CAL}
+        self.assertTrue(check_calibration(full)["ok"])
+
+
 class TestNeviznachenist(unittest.TestCase):
     def test_combine(self):
         rows = [("a", "", "A", "", 0, 0.3, 9), ("b", "", "B", "", 0, 0.4, math.inf)]

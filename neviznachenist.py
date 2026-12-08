@@ -72,9 +72,13 @@ def scope(params):
 
 def _chi2_upper_factor(nu, p=0.95):
     """√(χ²_p(ν)/ν) — верхня межа відношення s/σ (апроксимація Вілсона–Гілферті)."""
-    z = 1.6449 if p == 0.95 else 2.3263
+    from statistics import NormalDist
+    z = NormalDist().inv_cdf(p)
     a = 2.0 / (9.0 * nu)
     return math.sqrt((1 - a + z * math.sqrt(a)) ** 3)
+
+
+P_FAMILY = 0.95                                      # довірча ймовірність для 12 каналів разом (Бонферроні)
 
 
 def check_calibration(cal_full):
@@ -87,9 +91,10 @@ def check_calibration(cal_full):
     for n in CHANNELS:
         c = ch[n]
         nu = len(c["s"]) * (c["n"] - 1)
-        lim = rep * _chi2_upper_factor(nu)
+        p = 1 - (1 - P_FAMILY) / len(CHANNELS)
+        lim = rep * _chi2_upper_factor(nu, p)
         items.append((f"{n}: повторюваність s", c["s_pooled"], lim, c["s_pooled"] <= lim,
-                      f"≤ 0,047·{lim / rep:.3f} (95 %, ν = {nu})"))
+                      f"≤ 0,047·{lim / rep:.3f} (95 % для 12 каналів, ν = {nu})"))
         items.append((f"{n}: залишок поправки", c["max_resid"], 0.30, c["max_resid"] <= 0.30, "|δ| ≤ 0,30 °C"))
         ctl = c.get("control")
         if ctl is not None:
