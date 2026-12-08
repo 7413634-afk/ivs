@@ -23,7 +23,6 @@ from zapys import Recorder, run_cycle
 from zvit import make_report, calibration_tables, budget_tables, series_tables, c
 
 EMPTY_SEED = 100
-# Відмінності повторних циклів (умови, які в цеху не повторюються точно)
 REPEATS = [
     {"seed": 101, "t_ceh": 20.0, "door_ds": 0, "m_load": 1.00, "age_years": 0.05},
     {"seed": 102, "t_ceh": 18.5, "door_ds": 15, "m_load": 1.05, "age_years": 0.06},
@@ -40,7 +39,7 @@ def run_series(params=None, out_name=None, log=print):
 
     log("Калібрування 12 каналів…")
     cal = calibrate(mode="sim")
-    from doslidzhennia import regime_budget          # бюджет для умов саме цього режиму
+    from doslidzhennia import regime_budget
     b, _ = regime_budget(dict(params, after_load_min=max(params["after_load_min"], 70)), cal)
     thr, U_air = b["threshold"], b["air"]["U"]
     log(f"U повітря = {U_air:.1f} °C, U метал = {b['metal']['U']:.1f} °C, пороги {thr:.1f} / {b['thresholds']['upper']:.1f} °C")
@@ -79,7 +78,6 @@ def run_series(params=None, out_name=None, log=print):
                 "hw_seed": HW_SEED, "empty_seed": EMPTY_SEED, "repeats": REPEATS})
     write_json(os.path.join(rdir, "neviznachenist.json"), jsonable(b))
     write_json(os.path.join(os.path.dirname(cal_file("sim")), "neviznachenist_sim.json"), jsonable(b))
-    # повний комплект у одній папці: сирі ряди 1 Гц, метадані циклів, калібрування
     import shutil
     dani = os.path.join(rdir, "dani")
     os.makedirs(dani, exist_ok=True)

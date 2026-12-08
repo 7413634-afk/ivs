@@ -32,10 +32,10 @@ from zvit import make_report, calibration_tables, budget_tables, table, c
 from eksperyment import REPEATS, EMPTY_SEED
 
 SETPOINTS = [200.0, 210.0, 220.0]
-D_MAX = 70                 # хв після завантаження у розрахункових циклах
+D_MAX = 70
 D_GRID = list(range(5, D_MAX + 1))
 NAME = "doslidzhennia_ustavky"
-ALT_PLACEMENT = {"Опора": 8}   # додатковий сценарій: опора в найгарячішій точці
+ALT_PLACEMENT = {"Опора": 8}
 
 
 def regime_stats(params, threshold, seed=101, steady_min=15):
@@ -67,7 +67,7 @@ def dT_at_reach(stats, threshold):
 
 
 def regime_budget(params, cal, seed=101):
-    """Бюджет базових умов (узгоджені складові) + розрахункові умови режиму з моделі для перевірки
+    """Бюджет базових умов + розрахункові умови режиму з моделі для перевірки
     методичних похибок (ΔT повітря–поверхні для випромінювання, ΔT повітря–метал при досягненні порогу)."""
     stats = regime_stats(params, THR["lower"], seed)
     dts = dT_at_reach(stats, THR["lower"])
@@ -197,7 +197,6 @@ def choose(results):
     return min(results, key=key)
 
 
-# ---------------- таблиці, графіки ----------------
 
 def mm(xs):
     xs = [x for x in xs if x is not None]
@@ -357,7 +356,7 @@ def run(log=print):
         results.append(run_setpoint(sp, base, cal, ddir, rdir, log=log))
     main = choose(results)
     log(f"Основний режим за критерієм: {main['setpoint']:g} °C")
-    basic = next(r for r in results if r["setpoint"] == base["setpoint"])   # бюджет — лише для базових умов
+    basic = next(r for r in results if r["setpoint"] == base["setpoint"])
     budget_tables(rdir, basic["budget"])
     write_json(os.path.join(rdir, "neviznachenist_osnovnyi.json"), jsonable(basic["budget"]))
     log("Додатковий сценарій: опора в П8…")

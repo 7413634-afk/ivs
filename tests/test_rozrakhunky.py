@@ -23,7 +23,6 @@ P = {"setpoint": 200.0, "load_min": 50, "door_s": 120, "after_load_min": 40, "Л
 
 class TestTermopara(unittest.TestCase):
     def test_nist_table(self):
-        # Значення з таблиці NIST ITS-90 для типу K, мВ
         for t, e in ((0, 0.000), (50, 2.023), (100, 4.096), (150, 6.138), (200, 8.138), (250, 10.153)):
             self.assertAlmostEqual(tc.emf(t), e, places=3)
 
@@ -50,12 +49,12 @@ class TestKalibrovka(unittest.TestCase):
         cal = calibrate(rd, save=False)
         for n in CHANNELS:
             self.assertLess(cal[n]["max_resid"], 1e-6)
-            self.assertAlmostEqual(correct(n, 0.6 + 1.003 * 190, cal), 190, places=4)  # a, b зберігаються з округленням
+            self.assertAlmostEqual(correct(n, 0.6 + 1.003 * 190, cal), 190, places=4)
 
     def test_simulated_errors_within_class1_and_corrected(self):
         cal = calibrate(simulate_readings(), save=False)
         for n, r in cal.items():
-            self.assertTrue(all(abs(e) <= 1.5 + 0.3 for e in r["errors"]), n)   # клас 1 + похибки MAX31856
+            self.assertTrue(all(abs(e) <= 1.5 + 0.3 for e in r["errors"]), n)
             self.assertLess(r["max_resid"], 0.15, n)
 
     def test_reproducible(self):
@@ -79,14 +78,14 @@ class TestKalibrovkaV20(unittest.TestCase):
         self.assertTrue(full["source"].startswith("model"))
         for n in CHANNELS:
             self.assertEqual(len(res[n]["resid"]), 5)
-            self.assertLess(abs(res[n]["control"]["error"]), 0.30)      # незалежна точка 190 °C
+            self.assertLess(abs(res[n]["control"]["error"]), 0.30)
             self.assertAlmostEqual(res[n]["control"]["T_ref"], CONTROL_POINT, delta=0.2)
 
     def test_real_mode_rejects_model_data(self):
         with self.assertRaises(ValueError):
-            calibrate(mode="real", save=False)                        # без файлу — не генерувати
+            calibrate(mode="real", save=False)
         with self.assertRaises(ValueError):
-            calibrate(simulate_readings(), mode="real", save=False)   # модельні відліки — заборонено
+            calibrate(simulate_readings(), mode="real", save=False)
 
     def test_csv_completeness(self):
         from kalibrovka import readings_from_csv, ALL_POINTS
@@ -109,10 +108,10 @@ class TestKalibrovkaV20(unittest.TestCase):
         calibrate(r, mode="real", save=False)
         write(30)
         with self.assertRaises(ValueError):
-            readings_from_csv(path)                                   # неповна точка
+            readings_from_csv(path)
         write(60, bad=True)
         with self.assertRaises(ValueError):
-            readings_from_csv(path)                                   # недостовірний відлік
+            readings_from_csv(path)
 
     def test_budget_assumptions_hold_for_model_calibration(self):
         from neviznachenist import check_calibration
@@ -160,7 +159,7 @@ class TestNeviznachenist(unittest.TestCase):
         self.assertFalse(scope(dict(P, extra_doors=[(1620, 90)]))[0])
 
     def test_radiation_sign_and_size(self):
-        self.assertLess(radiation_error(200, 190), 0)       # холодніші стінки -> датчик показує менше
+        self.assertLess(radiation_error(200, 190), 0)
         self.assertGreater(radiation_error(190, 200), 0)
         self.assertLess(abs(radiation_error(190, 180)), 3)
 
@@ -186,12 +185,12 @@ class TestAnaliz(unittest.TestCase):
         self.assertEqual(verdict(12.1), ST_OK)
         self.assertEqual(verdict(19.9), ST_OK)
         self.assertEqual(verdict(20.1), ST_OVER)
-        self.assertEqual(verdict(12.0), ST_SEPARATE)          # на межі в межах невизначеності часу (2 с)
+        self.assertEqual(verdict(12.0), ST_SEPARATE)
 
     def test_classify_boundaries(self):
         from analiz import classify, ST_OK, ST_NOT, ST_OVER, ST_SEPARATE, ST_EXCL
         self.assertEqual(classify(12.05, 19.95), ST_OK)
-        self.assertEqual(classify(12.05, 20.5), ST_SEPARATE)   # нижня ≥ 12, верхня > 20, перевищення не підтверджене
+        self.assertEqual(classify(12.05, 20.5), ST_SEPARATE)
         self.assertEqual(classify(20.5, 22.0), ST_OVER)
         self.assertEqual(classify(11.9, 15.0), ST_NOT)
         self.assertEqual(classify(15.0, 16.0, excluded=["немає калібрування"]), ST_EXCL)
@@ -200,23 +199,19 @@ class TestAnaliz(unittest.TestCase):
 
     def test_estimates_timestamps_and_gaps(self):
         from analiz import metal_estimates
-        # 20 хв при 195 °C, з 5-ї хв провал до 191 °C на 60 с: нижня оцінка — найдовший інтервал, верхня — сума
         t = list(range(0, 1500))
         x = [195.0 if 60 <= ti < 1260 else 150.0 for ti in t]
         for i in range(360, 420):
             x[i] = 191.0
         e = metal_estimates(t, x, 192.1, 187.9)
-        # межі за центрованим ковзним середнім (10 відліків): 417,5 і 1254,5 с
         self.assertAlmostEqual(e["lower_min"], (1254.5 - 417.5 + 1) / 60, places=3)
         self.assertAlmostEqual(e["upper_min"], 20.0, places=3)
         self.assertTrue(e["complete"])
-        # пропуск 30 с (немає відліків) розриває інтервал і робить дані неповними
         t2 = [ti for ti in t if not 700 <= ti < 730]
         x2 = [195.0 if 60 <= ti < 1260 else 150.0 for ti in t2]
         e2 = metal_estimates(t2, x2, 192.1, 187.9)
-        self.assertAlmostEqual(e2["lower_min"], (694.5 - 64.5 + 1) / 60, places=3)   # найдовша частина до пропуску
+        self.assertAlmostEqual(e2["lower_min"], (694.5 - 64.5 + 1) / 60, places=3)
         self.assertFalse(e2["complete"])
-        # недостовірний відлік (None / поза діапазоном) також розриває інтервал
         x3 = list(x)
         x3[800] = None
         x3[900] = 999.0
@@ -226,7 +221,6 @@ class TestAnaliz(unittest.TestCase):
 
     def test_uneven_timestamps(self):
         from analiz import metal_estimates
-        # той самий процес, відліки кожні 1,0…1,4 с: тривалість — за мітками, а не за кількістю відліків
         rnd = random.Random(3)
         t, ti = [], 0.0
         while ti < 1500:
@@ -241,13 +235,13 @@ class TestAnaliz(unittest.TestCase):
         from analiz import moving_average
         t = list(range(100))
         tf, xf = moving_average(t, [float(v) for v in t])
-        self.assertIsNone(xf[3])                                # неповне вікно на початку
-        self.assertAlmostEqual(xf[50], tf[50])                  # лінійний ряд: середнє = значення в середині вікна
+        self.assertIsNone(xf[3])
+        self.assertAlmostEqual(xf[50], tf[50])
         self.assertAlmostEqual(tf[50], 50.5)
         x = [190.0] * 100
         x[40] = None
         tf, xf = moving_average(t, x)
-        self.assertTrue(all(xf[i] is None for i in range(35, 45)))   # вікна з пропуском не формуються
+        self.assertTrue(all(xf[i] is None for i in range(35, 45)))
         self.assertIsNotNone(xf[34])
         self.assertIsNotNone(xf[45])
 
@@ -263,21 +257,20 @@ class TestAnaliz(unittest.TestCase):
             for t in range(1, n + 1):
                 air = [192 + i + (0.5 if t % 2 else -0.5) for i in range(9)]
                 metal = [20.0] * 3
-                if t >= 600:                                   # завантаження на 10 хв
+                if t >= 600:
                     metal = [195.0 if 600 + 300 <= t < 600 + 300 + 15 * 60 else 150.0] * 3
                 w.writerow([t] + [f"{v:.3f}" for v in air + metal])
         r = analyze(path, use_cal=False, meta={"mode": "sim", "params": {"load_min": 10, "setpoint": 200}})
         self.assertAlmostEqual(r["dT"], 8.0, places=2)
         self.assertAlmostEqual(r["sigma_t"], 0.5, places=2)
         self.assertTrue(r["steady"]["ok"])
-        self.assertEqual(r["cold_points"], [])                  # мінімум П1 = 191,5 °C — не нижче порогу
-        self.assertIsNone(r["ctrl"])                            # немає показів регулятора — відхилення не рахується
+        self.assertEqual(r["cold_points"], [])
+        self.assertIsNone(r["ctrl"])
         for p in PART_NAMES:
             self.assertAlmostEqual(r["parts"][p]["reach_min"], 5.0 + 4.5 / 60, places=3)
             self.assertAlmostEqual(r["parts"][p]["lower_min"], 15.0 - 9 / 60, places=3)
             self.assertAlmostEqual(r["parts"][p]["upper_min"], 15.0, places=3)
             self.assertEqual(r["parts"][p]["status"], ST_OK)
-        # без калібрування підтвердження неможливе
         r2 = analyze(path, use_cal=True, mode="real", meta={"mode": "real", "params": {"load_min": 10, "setpoint": 200}})
         self.assertIn("немає калібрування", r2["excluded"])
 
@@ -297,7 +290,7 @@ class TestModel(unittest.TestCase):
         self.assertIsNotNone(r["heat_min"])
         self.assertLess(r["heat_min"], P["load_min"])
         reach = {p: r["parts"][p]["reach_min"] for p in PART_NAMES}
-        self.assertLess(reach["Лист"], reach["Труба"])          # тонкий лист гріється швидше за трубу
+        self.assertLess(reach["Лист"], reach["Труба"])
         self.assertTrue(os.path.exists(path[:-4] + "_true.csv"))
 
     def test_measurement_error_bounded(self):
@@ -338,9 +331,9 @@ class TestEsp32(unittest.TestCase):
         ms, vals, cj, fault = parse_line(line)
         self.assertEqual(vals[:3], [None, None, None])
         self.assertEqual(vals[3], 190.0)
-        self.assertIsNone(parse_line(self.line(1000, T).replace(";0\n", ";ZZ\n")))       # маска не hex
-        self.assertIsNone(parse_line(self.line(1000, T).replace("D;1000", "D;x")))         # мс не число
-        self.assertIsNone(parse_line(self.line(1000, T).rsplit(";", 1)[0] + ";1FFFF"))     # біти поза 12 каналами
+        self.assertIsNone(parse_line(self.line(1000, T).replace(";0\n", ";ZZ\n")))
+        self.assertIsNone(parse_line(self.line(1000, T).replace("D;1000", "D;x")))
+        self.assertIsNone(parse_line(self.line(1000, T).rsplit(";", 1)[0] + ";1FFFF"))
 
     def test_source_rows(self):
         lines = ["# IVS start\n"] + [self.line(5000 + 1000 * k, [100.0] * 12) for k in range(3)] + ["garbage\n"]
@@ -360,10 +353,10 @@ class TestEsp32(unittest.TestCase):
                  "# IVS MAX31856 x12, present mask: FFF\n", self.line(800, [100.0] * 12), self.line(1800, [100.0] * 12)]
         src = Esp32Source(P, "fake", serial_obj=FakeSerial(lines), clock=clock)
         rows = src.read_batch(10)
-        self.assertEqual([r.t for r in rows[:4]], [1, 2, 3, 4])               # переповнення millis()
+        self.assertEqual([r.t for r in rows[:4]], [1, 2, 3, 4])
         self.assertEqual(src.info["wraps"], 1)
-        self.assertEqual(len(src.info["restarts"]), 1)                        # перезапуск ESP32
-        self.assertAlmostEqual(rows[4].t, 4 + 7.0)                            # 7 с за годинником ПК
+        self.assertEqual(len(src.info["restarts"]), 1)
+        self.assertAlmostEqual(rows[4].t, 4 + 7.0)
         self.assertAlmostEqual(rows[5].t, rows[4].t + 1.0)
 
     def test_recorder_keeps_raw_fields(self):
@@ -407,7 +400,7 @@ class TestFizyka(unittest.TestCase):
         d = derived()
         loss = d["UA_ins"] * (o.T_w - 20) + PHYS["G_exhaust"] * PHYS["cp_air"] * (o.T_a - 20)
         self.assertAlmostEqual(o.power, loss, delta=0.03 * loss)
-        self.assertLess(o.T_w, o.T_a)                      # обшивка холодніша за повітря
+        self.assertLess(o.T_w, o.T_a)
 
     def test_part_geometry(self):
         from model_pechi import part_geometry
@@ -425,10 +418,8 @@ class TestFizyka(unittest.TestCase):
         b = contact_beta(190)
         self.assertAlmostEqual(b, r["R_c"] / (r["R_c"] + r["R_air"]))
         self.assertTrue(0 < b < 1)
-        # кращий контакт або більша площадка -> менший β
         self.assertLess(contact_beta(190, dict(MEAS, h_contact=3000)), b)
         self.assertLess(contact_beta(190, dict(MEAS, d_pad=0.015)), b)
-        # оболонка без площадки -> датчик переважно показує повітря
         self.assertGreater(contact_beta(190, dict(MEAS, d_pad=0.0011, h_contact=2000, h_pad=1e-9)), 0.5)
 
 
@@ -441,7 +432,6 @@ class TestModelV20(unittest.TestCase):
             self.assertAlmostEqual(g[name][0], m, places=3)
             self.assertAlmostEqual(g[name][1], A, places=4)
             self.assertAlmostEqual(time_constant(name), tau, delta=0.02 * tau)
-        # чутливість: труба без внутрішньої поверхні (0 %) — τ ≈ 191 с
         self.assertAlmostEqual(time_constant("Труба", ph=dict(PHYS, tube_inner_eff=0.0)), 191, delta=2)
 
     def test_chamber(self):
@@ -486,17 +476,14 @@ class TestModelV20(unittest.TestCase):
 class TestDoslidzhennia(unittest.TestCase):
     def test_hold_within(self):
         from doslidzhennia import hold_within
-        xs = [100] * 60 + [195] * 1200 + [100] * 60          # 20 хв вище порогу, починаючи з 1-ї хв
-        # центроване ковзне середнє 10 відліків: межі 64,5 с і (для D = 11 хв) 655,5 с — далі вікно виходить за D
+        xs = [100] * 60 + [195] * 1200 + [100] * 60
         self.assertAlmostEqual(hold_within(xs, 191, 1.0, 11), (655.5 - 64.5 + 1) / 60, places=6)
         self.assertAlmostEqual(hold_within(xs, 191, 1.0, 30), (1254.5 - 64.5 + 1) / 60, places=6)
 
     def test_windows_and_best_set(self):
         import doslidzhennia as ds
-        # лист досягає порогу на 5-й, труба на 10-й, опора на 40-й хв і далі тримається (нижня = верхня)
         reach = {"Лист": 5, "Труба": 10, "Опора": 40}
         holds = {D: {p: [max(0, D - reach[p])] * 3 for p in PART_NAMES} for D in ds.D_GRID}
-        # підтвердження: 12 + 2 с ≤ витримка ≤ 20 − 2 с -> цілі D − reach від 13 до 19
         self.assertEqual(ds.windows(holds, ["Лист"]), list(range(18, 25)))
         self.assertEqual(ds.windows(holds, PART_NAMES), [])
         parts, win = ds.best_set(holds)

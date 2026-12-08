@@ -1,7 +1,7 @@
 """Бюджет невизначеності вимірювання температури (GUM / ДСТУ-Н РМГ 43): окремо для повітря і металу.
 
 Бюджет складено для базових умов (уставка 200 °C, стандартне поле печі, одне відкриття дверей під час
-завантаження) з узгоджених складових розділу 3 диплома. u_c = √(Σ u_i²), c_i = 1, кореляції відсутні;
+завантаження) зі складових розділу 3 диплома. u_c = √(Σ u_i²), c_i = 1, кореляції відсутні;
 U = k·u_c, k = 2; ефективне число ступенів свободи — за Велчем–Саттертуейтом.
 Розрахункові U округлюються в бік збільшення до прийнятих (консервативних) значень 1,5 і 2,1 °C.
 Пороги: діагностичний поріг повітря T_фарби + U_пов; нижній поріг металу T_фарби + U_мет (гарантована
@@ -16,9 +16,8 @@ from kalibrovka import CAL, REF_POINTS, load_calibration
 
 K = 2.0
 SQ3 = math.sqrt(3)
-N_CAL = CAL["n_samples"] * len(REF_POINTS)          # відліків типу A у калібруванні
+N_CAL = CAL["n_samples"] * len(REF_POINTS)
 
-# Узгоджені складові: (позначення, джерело, тип, розподіл, межа a або стандартне значення, дільник, ν)
 COMMON = [
     ("u_A", "Повторюваність показів (тип A)", "A", "нормальний", 0.047, 1.0, N_CAL - len(REF_POINTS)),
     ("u_ет", "Еталонний термометр", "B", "нормальний", 0.050, 1.0, math.inf),
@@ -32,8 +31,8 @@ SPECIFIC = {
     "air": ("u_вип", "Теплове випромінювання (датчики повітря)", "B", "рівномірний", 0.80, SQ3, math.inf),
     "metal": ("u_конт", "Тепловий контакт термопари з металом", "B", "рівномірний", 1.50, SQ3, math.inf),
 }
-U_ACCEPTED = {"air": 1.5, "metal": 2.1}               # прийняті консервативні значення, °C
-U_LIMIT = 2.5                                        # проєктна межа розширеної невизначеності, °C
+U_ACCEPTED = {"air": 1.5, "metal": 2.1}
+U_LIMIT = 2.5
 BASE_CONDITIONS = {"setpoint": 200.0, "field_factor": 1.0, "extra_doors": []}
 
 
@@ -42,7 +41,7 @@ def thresholds(U_air=U_ACCEPTED["air"], U_metal=U_ACCEPTED["metal"]):
     return {"air_limit": T + U_air, "lower": T + U_metal, "upper": T - U_metal}
 
 
-THR = thresholds()                                   # 191,5 / 192,1 / 187,9 °C
+THR = thresholds()
 
 
 def components(group):
@@ -78,7 +77,7 @@ def _chi2_upper_factor(nu, p=0.95):
     return math.sqrt((1 - a + z * math.sqrt(a)) ** 3)
 
 
-P_FAMILY = 0.95                                      # довірча ймовірність для 12 каналів разом (Бонферроні)
+P_FAMILY = 0.95
 
 
 def check_calibration(cal_full):
@@ -121,7 +120,7 @@ def check_model(T_air=190.0, dT_env=None, dT_air_metal=None):
 
 
 def budget(mode="sim", cal=None, save=True, regime=None, params=None):
-    """Бюджет базових умов. cal — не використовується в розрахунку U (узгоджені складові), але
+    """Бюджет базових умов. cal — не використовується в розрахунку U, але
     перевіряється на відповідність припущенням. regime — розрахункові умови режиму для check_model (sim)."""
     cal_full = load_calibration(mode, full=True) if cal is None or "channels" not in cal else cal
     if cal is not None and "channels" not in cal:

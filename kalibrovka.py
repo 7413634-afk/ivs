@@ -17,13 +17,13 @@ from konfig import CHANNELS, cal_file, read_json, write_json
 from vymiriuvannia import Hardware, Channel, MEAS
 
 REF_POINTS = [50.0, 100.0, 150.0, 200.0, 250.0]
-CONTROL_POINT = 190.0         # незалежна контрольна точка: не входить у МНК, перевіряє поправку
+CONTROL_POINT = 190.0
 CAL = {
-    "n_samples": 60,          # відліків у кожній точці (1 хв при 1 Гц)
-    "U_ref": 0.10,            # розширена невизначеність еталона Pt100 + вимірювача, °C (k = 2)
-    "block_nonunif": 0.05,    # межа неоднорідності поля блоку калібратора (модель), °C
-    "block_stab": 0.02,       # межа нестабільності калібратора за час відліку (модель), °C
-    "max_ref_dev": 5.0,       # допустиме відхилення показу еталона від номінальної точки, °C
+    "n_samples": 60,
+    "U_ref": 0.10,
+    "block_nonunif": 0.05,
+    "block_stab": 0.02,
+    "max_ref_dev": 5.0,
 }
 ALL_POINTS = REF_POINTS + [CONTROL_POINT]
 

@@ -11,13 +11,10 @@ from konfig import CHANNELS
 from model_pechi import Oven, T_CEH
 from vymiriuvannia import Hardware, MeasuringSystem
 
-# t — с від початку; values — 12 показів, °C (None = обрив/помилка); ctrl — показ регулятора або None;
-# true — дійсні температури (лише симуляція, для перевірки покриття U); cj — температури ХС;
-# ms — вихідний лічильник мілісекунд ESP32 (лише real); fault — маска несправностей каналів (біт i — канал i)
 Row = namedtuple("Row", "t values ctrl true cj ms fault", defaults=(None, 0))
-MS_WRAP = 2 ** 32       # millis() ESP32 — 32-бітний лічильник, переповнення через ≈ 49,7 доби
+MS_WRAP = 2 ** 32
 
-HW_SEED = 2026          # «екземпляр» ІВС: ті самі датчики під час калібрування і вимірювань
+HW_SEED = 2026
 
 
 class SimSource:
@@ -85,14 +82,14 @@ class Esp32Source:
 
     def __init__(self, params, port, baud=115200, total_min=None, serial_obj=None, clock=time.monotonic):
         if serial_obj is None:
-            import serial                         # pip install pyserial
+            import serial
             serial_obj = serial.Serial(port, baud, timeout=0.05)
         self.ser = serial_obj
         self.clock = clock
         self.finished = False
         self.total_min = total_min or (params["load_min"] + params["after_load_min"])
-        self.t0 = None              # мс першого відліку
-        self.offset = 0.0           # с, додається після перезапуску
+        self.t0 = None
+        self.offset = 0.0
         self.prev_ms = None
         self.wraps = 0
         self.last_host = None
@@ -108,14 +105,13 @@ class Esp32Source:
             return 1.0
         wrapped = self.prev_ms > MS_WRAP - 60000 and ms < 60000
         if self._restart_pending or (ms < self.prev_ms and not wrapped):
-            # перезапуск ESP32: лічильник почався знову — продовжити за годинником комп'ютера
             elapsed = max(now - self.last_host, 0.0)
             self.offset = self.t + elapsed - 1.0
             self.t0, self.wraps = ms, 0
             self.info["restarts"].append({"t_s": round(self.t + elapsed, 3), "ms": ms})
             self._restart_pending = False
         elif ms < self.prev_ms:
-            self.wraps += 1                      # переповнення 32-бітного лічильника
+            self.wraps += 1
             self.info["wraps"] += 1
         self.prev_ms, self.last_host = ms, now
         return round(self.offset + (ms + self.wraps * MS_WRAP - self.t0) / 1000 + 1.0, 3)

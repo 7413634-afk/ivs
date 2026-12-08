@@ -24,7 +24,6 @@ COL = {"bg": "#eef1f3", "panel": "#ffffff", "ink": "#15202b", "muted": "#5b6b78"
        "hot": "#d9480f", "cold": "#1c6fb8", "ok": "#2b8a3e", "warn": "#c92a2a", "soft": "#f5f7f9",
        "door": "#8fb8dc", "center": "#2b8a3e", "other": "#c9d1d8"}
 FONT = "Times New Roman"
-# Масштаб шрифтів інтерфейсу (наприклад, IVS_FONT_SCALE=1.4 для знімків екрана в пояснювальну записку)
 SCALE = float(os.environ.get("IVS_FONT_SCALE", "1"))
 
 
@@ -313,7 +312,7 @@ class App:
         self.prepare_plot()
 
     def regime_bud(self, cal):
-        """Бюджет базових умов (узгоджені складові) і перевірка, чи поширюється він на поточні параметри."""
+        """Бюджет базових умов і перевірка, чи поширюється він на поточні параметри."""
         return budget(self.mode(), cal or None, save=False, params=self.current_params())
 
     def redraw_plan(self, parts=None, ctrl=None):
@@ -431,7 +430,7 @@ class App:
             return
         for row in rows:
             self.rec.write(row)
-            if int(row.t // 10) != self._last_bin:          # точка графіка раз на 10 с (за міткою часу)
+            if int(row.t // 10) != self._last_bin:
                 self._last_bin = int(row.t // 10)
                 self.collect(row)
         if rows:
@@ -466,7 +465,7 @@ class App:
         self.status.config(text=text)
 
     def show_results(self):
-        r = analyze(self.done_path, True, mode=self.mode())       # за збереженими параметрами циклу
+        r = analyze(self.done_path, True, mode=self.mode())
         p = self.run_params
         self.res_empty.pack_forget()
         self.res_box.pack(fill="both", expand=True)

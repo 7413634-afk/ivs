@@ -1,4 +1,4 @@
-"""Відтворення сценаріїв А–Е узгодженого розділу на актуальній фізичній моделі.
+"""Відтворення сценаріїв А–Е на фізичній моделі.
 А — три труби в П9, П6, П3; Б — уставка 196 °C, труби в П1, П9, П8; В — труби в П2, П5, П4 і порівняння
 однієї кривої без захисної смуги (поріг 190 °C) та з нею (192,1 / 187,9 °C); Г — неоднорідність поля α = 1 і α = 2;
 Д — лист, труба, опора в П9; Е — повторне відкриття дверей на 90 с під час витримки.
@@ -20,8 +20,8 @@ from oven import DEFAULTS
 from zapys import Recorder, run_cycle
 
 COLORS = ['#8656ff', '#eea000', '#0aa1a6']
-OUT = Path(BASE)/'zvit'/'sim'/'scenarii_v19'
-DATA = Path(BASE)/'data'/'sim'/'scenarii_v19'
+OUT = Path(BASE)/'zvit'/'sim'/'scenarii'
+DATA = Path(BASE)/'data'/'sim'/'scenarii'
 ALL_TUBES = {n:'Труба' for n in PART_NAMES}
 
 def scenario_params():
@@ -39,7 +39,6 @@ def run():
     cal=calibrate(mode='sim')
     results={}; paths={}
     for key,p in scenario_params().items():
-        # Умови режиму для перевірки методичних похибок — за довшим циклом; у Г металу немає.
         budget_params=dict(p, after_load_min=max(p['after_load_min'],70))
         b,_=regime_budget(budget_params,cal)
         meta=dict(params=p, thresholds=b['thresholds'], threshold=b['threshold'], U_air=b['air']['U'],
@@ -71,7 +70,6 @@ def run():
         r=results[key]; ax.bar([j+(i-.5)*w for j in x],[r['points'][n]['mean'] for n in AIR],w,color=col,label=f'α = {i+1}')
     ax.axhline(results['G1']['air_limit'],color='#9236a3',ls=':',lw=1.3); ax.set_title('б) сценарій Г, середні температури'); ax.set_xticks(x,AIR); ax.set_ylabel('Повітря, °C'); ax.set_ylim(175,215); ax.grid(axis='y',alpha=.28); ax.legend(loc='upper left',frameon=False,ncol=2)
     fig.savefig(OUT/'4_7_masyvnist_pole.png',dpi=230); plt.close(fig)
-    # В: одна крива (труба в холодній зоні П2) без захисної смуги і з нею
     key='V'; p=scenario_params()[key]; d=load_csv(paths[key]); r=results[key]; t0=p['load_min']*60
     xs=[correct('Лист',v,cal) for v in d['Лист']]
     nom=metal_estimates(d['t_s'],xs,PAINT['T_metal'],PAINT['T_metal'],t0=t0)

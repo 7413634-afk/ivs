@@ -12,7 +12,7 @@ from kalibrovka import load_calibration, correct, REF_POINTS
 
 matplotlib.rcParams["font.family"] = "serif"
 matplotlib.rcParams["font.serif"] = ["Times New Roman", "DejaVu Serif"]
-OUT_DIR = report_dir("sim")      # сумісність зі старим інтерфейсом
+OUT_DIR = report_dir("sim")
 
 
 def c(x, d=1):
@@ -142,7 +142,6 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
     return folder
 
 
-# ---------- серія ----------
 
 def calibration_tables(folder, cal):
     rows = [["Канал"] + [f"Δ при {int(T)} °C до, °C" for T in REF_POINTS]

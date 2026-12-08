@@ -16,13 +16,13 @@ from konfig import AIR, PART_NAMES, PAINT, CTRL, read_json
 from kalibrovka import load_calibration, correct, calibration_id
 from neviznachenist import THR, scope
 
-STEADY_MIN = 15          # вікно сталого режиму, хв
-HEAT_TOL = 2.0           # сталий режим / прогрів / відновлення: усі точки в межах ±2 °C від своїх середніх
-FILTER_N = 10            # ковзне середнє металу, відліків
-PERIOD_S = 1.0           # номінальний період реєстрації, с
-GAP_FACTOR = 1.5         # інтервал між мітками > 1,5 періоду вважається пропуском
-T_RANGE = (0.0, 250.0)   # діапазон вимірювання, °C
-TIME_U_PERIODS = 2       # невизначеність тривалості інтервалу: по одному періоду на кожній межі
+STEADY_MIN = 15
+HEAT_TOL = 2.0
+FILTER_N = 10
+PERIOD_S = 1.0
+GAP_FACTOR = 1.5
+T_RANGE = (0.0, 250.0)
+TIME_U_PERIODS = 2
 
 ST_OK = "Підтверджено"
 ST_OVER = "Підтверджене перевищення"
@@ -224,7 +224,7 @@ def newest_file(folder):
 
 
 def cycle_thresholds(meta):
-    """Пороги, збережені в метаданих циклу; для старих файлів — поточні узгоджені."""
+    """Пороги, збережені в метаданих циклу; для старих файлів — поточні."""
     th = dict(THR)
     th.update(meta.get("thresholds") or {})
     if "thresholds" not in meta and "threshold" in meta:
@@ -268,7 +268,6 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
            "threshold": th["lower"], "U_air": th["air_limit"] - PAINT["T_metal"], "air_limit": th["air_limit"],
            "budget_applicable": applicable, "excluded": excluded}
 
-    # момент завантаження — за збереженими параметрами циклу
     load_i = None
     if not empty:
         if "load_min" in params:
@@ -281,7 +280,6 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
                     break
     res["load_min"] = t[load_i] / 60 if load_i is not None else None
 
-    # повітря: вікно сталого режиму — останні 15 хв
     names = [n for n in AIR if n in data and any(x is not None for x in data[n])]
     res["missing_channels"] = [n for n in AIR + PART_NAMES if n not in data or all(x is None for x in data[n])]
     sw = steady_window(t, data, names, t[-1], period)
@@ -302,7 +300,6 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
     res["dT_inst"] = max(spreads) if spreads else None
     res["sigma_t"] = max(p["sigma"] for p in points.values() if p["sigma"] is not None)
     res["sigma_t_point"] = max(points, key=lambda n: points[n]["sigma"] or 0)
-    # повітря оцінюється окремо — за мінімальною температурою кожної точки
     res["cold_points"] = [n for n, p in points.items() if p["min"] < res["air_limit"]]
     res["air_status"] = ("усі точки ≥ діагностичного порогу" if not res["cold_points"]
                          else "нижче діагностичного порогу: " + ", ".join(res["cold_points"]))
@@ -310,13 +307,11 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
     res["ctrl"] = mean(ctrl_vals) if ctrl_vals else None
     res["ctrl_dev"] = (res["ctrl"] - res["T_mean"]) if res["ctrl"] is not None else None
 
-    # прогрів порожньої камери (до завантаження) і відновлення після завантаження — окремо
     series = [data[n] for n in names]
     if load_i is not None:
-        # достатність прогріву перед завантаженням: 15 хв перед завантаженням — сталий режим?
         pre = steady_window(t, data, names, t[load_i - 1], period)
         res["preload_steady"] = {k: pre[k] for k in ("full", "within_tol", "ok", "max_dev")}
-        ref = pre if pre["ok"] else sw            # якщо до завантаження сталого режиму не було — сталі значення кінця циклу
+        ref = pre if pre["ok"] else sw
         k = settle_index(series, [ref["means"][n] for n in names], HEAT_TOL, 0, load_i)
     else:
         res["preload_steady"] = None
@@ -332,7 +327,7 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
         if p not in data or load_i is None:
             continue
         e = metal_estimates(t, data[p], th["lower"], th["upper"], t0=t[load_i], period=period)
-        e["hold_min"] = e["lower_min"]                  # сумісність: витримка = нижня оцінка
+        e["hold_min"] = e["lower_min"]
         e["above_min"] = e["upper_min"]
         e["status"] = classify(e["lower_min"], e["upper_min"], period, excluded=excluded, complete=e["complete"])
         e["verdict"] = e["status"]

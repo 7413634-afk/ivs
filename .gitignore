@@ -1,2 +1,8 @@
 __pycache__/
 *.pyc
+data/
+zvit/
+kalibrovka_*.json
+neviznachenist_*.json
+DATA_FOR_DIPLOMA.md
+results_for_diploma.md

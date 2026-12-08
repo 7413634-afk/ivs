@@ -16,42 +16,35 @@ SIGMA = 5.670374e-8
 T_CEH = 20.0
 
 PHYS = {
-    # Камера 3,6 × 1,8 × 2,0 м
     "L": 3.6, "W": 1.8, "H": 2.0,
-    # 12 ТЕНів × 2,5 кВт
     "n_ten": 12, "P_ten": 2500.0,
-    "m_ten": 3.0,            # кг сталі одного ТЕНа з оребренням
-    "hA_ten": 150.0,         # Вт/К, тепловіддача ТЕНів до повітря (примусовий обдув)
-    # Обшивка 1,5 мм + стелажі + прогріваємий шар ізоляції
+    "m_ten": 3.0,
+    "hA_ten": 150.0,
     "m_lining": 400.0, "m_racks": 100.0, "c_steel_lining": 480.0,
     "m_ins_eff": 60.0, "c_ins": 840.0,
-    "h_wall": 25.0,          # Вт/(м²·К), повітря -> обшивка
-    "lambda_ins": 0.06, "delta_ins": 0.10,   # мінвата 100 мм
-    "G_exhaust": 0.015,      # кг/с, витяжна вентиляція
-    "G_door": 0.40,          # кг/с, газообмін через відкриті двері
-    "m_circ": 1.6,           # кг/с, циркуляційний вентилятор (~2 м³/с при 190 °C)
+    "h_wall": 25.0,
+    "lambda_ins": 0.06, "delta_ins": 0.10,
+    "G_exhaust": 0.015,
+    "G_door": 0.40,
+    "m_circ": 1.6,
     "cp_air": 1010.0,
-    # Основна партія виробів 150 кг (без маси контрольних зразків), завантажується разом з ними
     "m_load": 150.0, "tau_load": 400.0,
-    # Контрольні вироби (зразки): геометрія -> маса m і тепловіддаюча поверхня A, див. part_geometry()
     "rho_steel": 7850.0,
-    "sheet": (0.5, 0.5, 0.0015),          # лист 500×500×1,5 мм
-    "tube": (0.040, 0.002, 1.0),          # труба 40×40×2 мм, довжина 1 м
-    "tube_inner_eff": 0.30,               # ефективність внутрішньої поверхні труби (слабкий обдув)
-    "flange": (0.200, 0.200, 0.016),      # фланець опори 200×200×16 мм (на ньому — термопара)
-    "h_part": 20.0,          # Вт/(м²·К), конвекція при швидкості 1,5–3 м/с (див. results_for_diploma.md)
-    "eps_part": 0.85,        # порошкове покриття
-    # Регулятор (ПІ), власна термопара біля нагрівачів
+    "sheet": (0.5, 0.5, 0.0015),
+    "tube": (0.040, 0.002, 1.0),
+    "tube_inner_eff": 0.30,
+    "flange": (0.200, 0.200, 0.016),
+    "h_part": 20.0,
+    "eps_part": 0.85,
     "Kp": 0.10, "Ti": 300.0,
     "alpha_ctrl": 0.6, "beta_ctrl": 0.004, "ctrl_offset": 0.5,
 }
 
-# Локальні поправки 9 точок: вплив нагрівачів (α), холодних зон і дверей (β), відкриття дверей (γ), інерція τ, с
 ALPHA = [-0.3, -0.3, 0.1, 0.1, 0.0, 0.0, 0.9, 1.0, 0.2]
 BETA = [0.040, 0.034, 0.012, 0.010, 0.018, 0.015, 0.0, 0.0, 0.006]
 GAMMA = [0.25, 0.25, 0.05, 0.05, 0.15, 0.15, 0.02, 0.02, 0.08]
 TAU_PT = [60, 55, 80, 80, 50, 50, 30, 30, 45]
-VIEW_HEATER = [0.0, 0.0, 0.01, 0.01, 0.0, 0.0, 0.03, 0.03, 0.005]   # кутовий коефіцієнт датчика на ТЕНи
+VIEW_HEATER = [0.0, 0.0, 0.01, 0.01, 0.0, 0.0, 0.03, 0.03, 0.005]
 TURB_SIGMA, TURB_TAU = 0.15, 20.0
 
 
@@ -102,7 +95,6 @@ class Oven:
         self.p = params
         self.ph = dict(PHYS, **(phys or {}))
         self.d = derived(self.ph)
-        # Окремі сценарії: однакова геометрія зразків на різних каналах.
         sample_types = params.get("sample_types", {})
         geometries = self.d["parts"].copy()
         self.d["parts"] = {p: geometries[sample_types.get(p, p)] for p in PART_NAMES}
@@ -122,12 +114,10 @@ class Oven:
         self.power = 0.0
         self.ctrl_true = t_ceh
         self.with_load = not params.get("empty", False)
-        # енергетичний баланс, Дж
         self.E = {"in": 0.0, "exhaust": 0.0, "door": 0.0, "insulation": 0.0,
                   "air": 0.0, "load": 0.0, "parts": 0.0}
         self.T0 = (self.T_h, self.T_w)
 
-    # --- режим ---
     def total_seconds(self):
         if self.p.get("empty"):
             return int(self.p.get("empty_min", 90) * 60)
@@ -141,7 +131,6 @@ class Oven:
                 any(start + offset <= self.t < start + offset + duration
                     for offset, duration in self.p.get("extra_doors", [])))
 
-    # --- фізика ---
     def _rho_air(self):
         return 101325 / (287.05 * (self.T_a + 273.15))
 
@@ -206,7 +195,7 @@ class Oven:
         ph = self.ph
         err = self.p["setpoint"] - (self.ctrl_true + ph["ctrl_offset"])
         u = ph["Kp"] * (err + self.integral / ph["Ti"])
-        if 0.0 < u < 1.0:                 # анти-насичення інтегратора
+        if 0.0 < u < 1.0:
             self.integral += err
         u = min(max(u, 0.0), 1.0)
         self.power = u * self.d["P_max"]
