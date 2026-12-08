@@ -95,6 +95,13 @@ class Oven:
         self.p = params
         self.ph = dict(PHYS, **(phys or {}))
         self.d = derived(self.ph)
+        # Окремі сценарії: однакова геометрія зразків на різних каналах.
+        sample_types = params.get("sample_types", {})
+        geometries = self.d["parts"].copy()
+        self.d["parts"] = {p: geometries[sample_types.get(p, p)] for p in PART_NAMES}
+        self.field_factor = float(params.get("field_factor", 1.0))
+        if self.field_factor <= 0:
+            raise ValueError("field_factor must be positive")
         self.rng = random.Random(seed)
         self.t_ceh = t_ceh
         self.t = 0
@@ -123,7 +130,9 @@ class Oven:
         if not self.with_load:
             return False
         start = self.p["load_min"] * 60
-        return start <= self.t < start + self.p["door_s"]
+        return (start <= self.t < start + self.p["door_s"] or
+                any(start + offset <= self.t < start + offset + duration
+                    for offset, duration in self.p.get("extra_doors", [])))
 
     # --- фізика ---
     def _rho_air(self):
@@ -173,7 +182,7 @@ class Oven:
         dT_circ = Q_ha / (ph["m_circ"] * cp)
         rise = self.T_a - self.t_ceh
         for i in range(9):
-            target = self.T_a + ALPHA[i] * dT_circ - BETA[i] * rise - (GAMMA[i] * rise if door else 0.0)
+            target = self.T_a + self.field_factor * (ALPHA[i] * dT_circ - BETA[i] * rise) - (GAMMA[i] * rise if door else 0.0)
             self.local[i] += (target - self.local[i]) * dt / TAU_PT[i]
         self.ctrl_true = self.T_a + ph["alpha_ctrl"] * dT_circ - ph["beta_ctrl"] * rise
 

@@ -1,0 +1,20 @@
+{
+  "params": {
+    "setpoint": 200.0,
+    "load_min": 50,
+    "door_s": 120,
+    "after_load_min": 40,
+    "Лист": 9,
+    "Труба": 5,
+    "Опора": 1,
+    "empty": true,
+    "empty_min": 90,
+    "field_factor": 1
+  },
+  "threshold": 191.53049774805805,
+  "U_air": 1.4517937510997405,
+  "U_metal": 1.5304977480580408,
+  "seed": 101,
+  "mode": "sim",
+  "started": "2026-12-07T20:20:21"
+}
