@@ -1,57 +1,53 @@
 """Бюджет невизначеності вимірювання температури (GUM / ДСТУ-Н РМГ 43): окремо для повітря і металу.
 
-Для кожного каналу:  u_c = √(Σ u_i²), коефіцієнти чутливості c_i = 1, кореляції відсутні;
-U = k·u_c, k = 2. Ефективне число ступенів свободи — за Велчем–Саттертуейтом.
-Складові типу A і залишкова похибка калібрування беруться з файлу калібрування режиму (sim/real),
-складові типу B — з UNC (обґрунтування у коментарях).
+Бюджет складено для базових умов (уставка 200 °C, стандартне поле печі, одне відкриття дверей під час
+завантаження) з узгоджених складових розділу 3 диплома. u_c = √(Σ u_i²), c_i = 1, кореляції відсутні;
+U = k·u_c, k = 2; ефективне число ступенів свободи — за Велчем–Саттертуейтом.
+Розрахункові U округлюються в бік збільшення до прийнятих (консервативних) значень 1,5 і 2,1 °C.
+Пороги: діагностичний поріг повітря T_фарби + U_пов; нижній поріг металу T_фарби + U_мет (гарантована
+витримка); поріг оцінки можливого перевищення часу T_фарби − U_мет.
+На інші умови бюджет автоматично не поширюється (див. scope()).
 """
 import math
-
-from konfig import AIR, PART_NAMES, CHANNELS, PAINT, BASE, read_json, write_json
-from kalibrovka import CAL, load_calibration
-from vymiriuvannia import MEAS, radiation_error, contact_beta
 import os
 
+from konfig import AIR, PART_NAMES, CHANNELS, PAINT, BASE, read_json, write_json
+from kalibrovka import CAL, REF_POINTS, load_calibration
+
 K = 2.0
-UNC = {
-    "n_avg": 1,               # кількість відліків, що усереднюються перед порівнянням з порогом
-    "T_nom": 190.0,           # робоча температура, для якої складається бюджет, °C
-    "dT_env": 10.0,           # межа |T повітря − T поверхонь, які бачить датчик| у сталому режимі, К
-                              # (≈ просторова неоднорідність Δt ≈ 12 °C: біля ТЕНів повітря гарячіше обшивки, біля дверей — холодніше)
-    "dT_air_metal": 10.0,     # межа різниці «повітря − поверхня» на початку витримки, К
-    "q_record": 0.01,         # роздільність запису у CSV, °C
-}
 SQ3 = math.sqrt(3)
+N_CAL = CAL["n_samples"] * len(REF_POINTS)          # відліків типу A у калібруванні
+
+# Узгоджені складові: (позначення, джерело, тип, розподіл, межа a або стандартне значення, дільник, ν)
+COMMON = [
+    ("u_A", "Повторюваність показів (тип A)", "A", "нормальний", 0.047, 1.0, N_CAL - len(REF_POINTS)),
+    ("u_ет", "Еталонний термометр", "B", "нормальний", 0.050, 1.0, math.inf),
+    ("u_неод", "Неоднорідність поля калібратора", "B", "рівномірний", 0.20, SQ3, math.inf),
+    ("u_кал", "Залишок індивідуальної поправки", "B", "рівномірний", 0.30, SQ3, math.inf),
+    ("u_ХС", "Компенсація холодного спаю MAX31856", "B", "рівномірний", 0.70, SQ3, math.inf),
+    ("u_др", "Дрейф термопари за міжкалібрувальний інтервал", "B", "рівномірний", 0.50, SQ3, math.inf),
+    ("u_q", "Роздільність перетворення", "B", "рівномірний", 0.00390625, SQ3, math.inf),
+]
+SPECIFIC = {
+    "air": ("u_вип", "Теплове випромінювання (датчики повітря)", "B", "рівномірний", 0.80, SQ3, math.inf),
+    "metal": ("u_конт", "Тепловий контакт термопари з металом", "B", "рівномірний", 1.50, SQ3, math.inf),
+}
+U_ACCEPTED = {"air": 1.5, "metal": 2.1}               # прийняті консервативні значення, °C
+U_LIMIT = 2.5                                        # проєктна межа розширеної невизначеності, °C
+BASE_CONDITIONS = {"setpoint": 200.0, "field_factor": 1.0, "extra_doors": []}
 
 
-def components(cal_ch, group, unc=UNC, m=MEAS, cal_cond=CAL):
-    """unc може містити розрахункові для режиму T_nom, dT_env, dT_air_metal (див. doslidzhennia.regime_stats)."""
-    """Список складових для одного каналу: (позначення, назва, тип, розподіл, межа/значення, u, ν)."""
-    n = cal_ch["n"]
-    npts = len(cal_ch["s"])
-    s = cal_ch["s_pooled"] / math.sqrt(unc["n_avg"])
-    dTcj = abs(m["T_cj_work"] + 3.0 - m["T_cj_cal"])
-    a_cj = m["cj_tempco"] * dTcj + m["cj_grad"]
-    q = max(m["q_tc"], unc["q_record"])
-    u_ref = math.sqrt((cal_cond["U_ref"] / 2) ** 2 + (cal_cond["block_nonunif"] / SQ3) ** 2
-                      + (cal_cond["block_stab"] / SQ3) ** 2)
-    rows = [
-        ("u_A", "Випадкова складова (тип A)", "A", "нормальний", s, s, npts * (n - 1)),
-        ("u_ет", "Еталон Pt100 і калібратор", "B", "нормальний/рівномірний", cal_cond["U_ref"], u_ref, math.inf),
-        ("u_кал", "Залишкова похибка після калібрування", "A", "нормальний", cal_ch["s_res"], cal_ch["s_res"], npts - 2),
-        ("u_ХС", "Компенсація холодного спаю", "B", "рівномірний", a_cj, a_cj / SQ3, math.inf),
-        ("u_др", "Дрейф термопари за міжкалібрувальний інтервал", "B", "рівномірний", m["drift_year"],
-         m["drift_year"] / SQ3, math.inf),
-        ("u_q", "Роздільність перетворення і запису", "B", "рівномірний", q / 2, q / (2 * SQ3), math.inf),
-    ]
-    if group == "air":
-        T = unc["T_nom"]
-        a = abs(radiation_error(T, T - unc["dT_env"], m))
-        rows.append(("u_вип", "Теплове випромінювання (датчики повітря)", "B", "рівномірний", a, a / SQ3, math.inf))
-    else:
-        a = contact_beta(unc["T_nom"], m) * unc["dT_air_metal"]
-        rows.append(("u_конт", "Контакт термопари з поверхнею металу", "B", "рівномірний", a, a / SQ3, math.inf))
-    return rows
+def thresholds(U_air=U_ACCEPTED["air"], U_metal=U_ACCEPTED["metal"]):
+    T = PAINT["T_metal"]
+    return {"air_limit": T + U_air, "lower": T + U_metal, "upper": T - U_metal}
+
+
+THR = thresholds()                                   # 191,5 / 192,1 / 187,9 °C
+
+
+def components(group):
+    """Список складових для групи: (позначення, назва, тип, розподіл, межа/значення, u, ν)."""
+    return [(s, n, t, d, a, a / div, nu) for s, n, t, d, a, div, nu in COMMON + [SPECIFIC[group]]]
 
 
 def combine(rows, k=K):
@@ -61,31 +57,101 @@ def combine(rows, k=K):
     return {"uc": uc, "U": k * uc, "k": k, "nu_eff": nu}
 
 
-def budget(mode="sim", cal=None, save=True, regime=None):
-    """regime — розрахункові умови режиму {T_nom, dT_env, dT_air_metal}; без нього — значення UNC."""
-    unc = dict(UNC, **(regime or {}))
-    cal = cal if cal is not None else load_calibration(mode)
-    if not cal:
-        raise RuntimeError("немає файлу калібрування для режиму " + mode + " — спочатку виконайте калібрування")
-    out = {"mode": mode, "k": K, "inputs": {"UNC": unc, "MEAS": MEAS, "CAL": CAL}, "channels": {}}
+def scope(params):
+    """Чи належать умови циклу до базових, для яких складено бюджет. Повертає (так/ні, причини)."""
+    params = params or {}
+    why = []
+    if abs(float(params.get("setpoint", BASE_CONDITIONS["setpoint"])) - BASE_CONDITIONS["setpoint"]) > 1e-9:
+        why.append(f"уставка {params['setpoint']:g} °C ≠ 200 °C")
+    if float(params.get("field_factor", 1.0)) != 1.0:
+        why.append(f"змінене поле печі (α = {params['field_factor']:g})")
+    if params.get("extra_doors"):
+        why.append("додаткові відкриття дверей")
+    return not why, why
+
+
+def _chi2_upper_factor(nu, p=0.95):
+    """√(χ²_p(ν)/ν) — верхня межа відношення s/σ (апроксимація Вілсона–Гілферті)."""
+    z = 1.6449 if p == 0.95 else 2.3263
+    a = 2.0 / (9.0 * nu)
+    return math.sqrt((1 - a + z * math.sqrt(a)) ** 3)
+
+
+def check_calibration(cal_full):
+    """Перевірка, що фактичні результати калібрування не виходять за припущення бюджету."""
+    if not cal_full:
+        return {"ok": False, "items": [("калібрування", None, None, False, "немає файлу калібрування")]}
+    ch = cal_full["channels"]
+    items = []
+    rep = COMMON[0][4]
+    for n in CHANNELS:
+        c = ch[n]
+        nu = len(c["s"]) * (c["n"] - 1)
+        lim = rep * _chi2_upper_factor(nu)
+        items.append((f"{n}: повторюваність s", c["s_pooled"], lim, c["s_pooled"] <= lim,
+                      f"≤ 0,047·{lim / rep:.3f} (95 %, ν = {nu})"))
+        items.append((f"{n}: залишок поправки", c["max_resid"], 0.30, c["max_resid"] <= 0.30, "|δ| ≤ 0,30 °C"))
+        ctl = c.get("control")
+        if ctl is not None:
+            items.append((f"{n}: контрольна точка {ctl['T_ref']:g} °C", abs(ctl["error"]), 0.30,
+                          abs(ctl["error"]) <= 0.30, "|δ| ≤ 0,30 °C після поправки"))
+    ref_U = cal_full.get("conditions", {}).get("U_ref")
+    if ref_U is not None:
+        items.append(("еталон: U (k = 2)", ref_U, 0.10, ref_U <= 0.10 + 1e-12, "u_ет = U/2 ≤ 0,050 °C"))
+    return {"ok": all(i[3] for i in items), "items": items}
+
+
+def check_model(T_air=190.0, dT_env=None, dT_air_metal=None):
+    """Лише симуляція: методичні похибки моделі вимірювального каналу проти меж u_вип і u_конт."""
+    from vymiriuvannia import radiation_error, contact_beta
+    out = {}
+    if dT_env is not None:
+        a = abs(radiation_error(T_air, T_air - dT_env))
+        out["air"] = {"model": a, "limit": SPECIFIC["air"][4], "ok": a <= SPECIFIC["air"][4], "dT": dT_env}
+    if dT_air_metal is not None:
+        a = contact_beta(T_air) * dT_air_metal
+        out["metal"] = {"model": a, "limit": SPECIFIC["metal"][4], "ok": a <= SPECIFIC["metal"][4],
+                        "dT": dT_air_metal}
+    return out
+
+
+def budget(mode="sim", cal=None, save=True, regime=None, params=None):
+    """Бюджет базових умов. cal — не використовується в розрахунку U (узгоджені складові), але
+    перевіряється на відповідність припущенням. regime — розрахункові умови режиму для check_model (sim)."""
+    cal_full = load_calibration(mode, full=True) if cal is None or "channels" not in cal else cal
+    if cal is not None and "channels" not in cal:
+        cal_full = dict(load_calibration(mode, full=True) or {}, channels=cal)
+    out = {"mode": mode, "k": K, "channels": {},
+           "inputs": {"COMMON": [list(r[:6]) for r in COMMON], "SPECIFIC": {g: list(r[:6]) for g, r in SPECIFIC.items()},
+                      "U_ACCEPTED": U_ACCEPTED, "U_LIMIT": U_LIMIT, "BASE_CONDITIONS": BASE_CONDITIONS}}
+    groups = {}
+    for group in ("air", "metal"):
+        rows = components(group)
+        groups[group] = dict(combine(rows), rows=[dict(zip(("sym", "name", "type", "dist", "limit", "u", "nu"), r))
+                                                  for r in rows])
     for name in CHANNELS:
         group = "metal" if name in PART_NAMES else "air"
-        rows = components(cal[name], group, unc)
-        out["channels"][name] = dict(combine(rows), group=group,
-                                     rows=[dict(zip(("sym", "name", "type", "dist", "limit", "u", "nu"), r))
-                                           for r in rows])
+        out["channels"][name] = dict(groups[group], group=group)
     for group, names in (("air", AIR), ("metal", PART_NAMES)):
-        worst = max(names, key=lambda n: out["channels"][n]["U"])
-        out[group] = {"U": out["channels"][worst]["U"], "uc": out["channels"][worst]["uc"],
-                      "nu_eff": out["channels"][worst]["nu_eff"], "worst": worst}
-    out["threshold"] = threshold_from(out)
+        g = groups[group]
+        out[group] = {"U": U_ACCEPTED[group], "U_calc": g["U"], "uc": g["uc"], "nu_eff": g["nu_eff"],
+                      "worst": names[0], "within_limit": U_ACCEPTED[group] <= U_LIMIT}
+    out["thresholds"] = thresholds(out["air"]["U"], out["metal"]["U"])
+    out["threshold"] = out["thresholds"]["lower"]
+    out["calibration_check"] = check_calibration(cal_full)
+    out["cal_id"] = (cal_full or {}).get("id")
+    ok, why = scope(params)
+    out["applicable"], out["scope_notes"] = ok, why
+    if regime:
+        out["regime"] = dict(regime)
+        out["model_check"] = check_model(regime.get("T_nom", 190.0), regime.get("dT_env"), regime.get("dT_air_metal"))
     if save:
         write_json(os.path.join(BASE, f"neviznachenist_{mode}.json"), _jsonable(out))
     return out
 
 
 def threshold_from(b):
-    """Поріг початку витримки за температурою металу: T_фарби + U_метал (гарантована відповідність)."""
+    """Нижній поріг металу: T_фарби + U_метал."""
     return PAINT["T_metal"] + b["metal"]["U"]
 
 
@@ -94,30 +160,23 @@ def _jsonable(o):
         return "inf"
     if isinstance(o, dict):
         return {k: _jsonable(v) for k, v in o.items()}
-    if isinstance(o, list):
+    if isinstance(o, (list, tuple)):
         return [_jsonable(v) for v in o]
     return o
 
 
 def load_budget(mode="sim"):
-    """Бюджет з файлу; якщо його немає, але є калібрування, — розраховується."""
-    try:
-        return budget(mode, save=True)
-    except RuntimeError:
-        return None
+    return budget(mode, save=False)
 
 
 def current_threshold(mode="sim"):
     b = load_budget(mode)
-    if b is None:
-        return None, None
     return b["threshold"], b
 
 
 if __name__ == "__main__":
-    b = budget()
+    b = budget(save=False)
     for g in ("air", "metal"):
-        print(g, {k: round(v, 3) if isinstance(v, float) else v for k, v in b[g].items()})
-    print("Поріг витримки:", round(b["threshold"], 2))
-    for r in b["channels"][b["metal"]["worst"]]["rows"]:
-        print(f"  {r['sym']:7s} {r['u']:.4f}  {r['name']}")
+        print(g, f"u_c = {b[g]['uc']:.4f}, U_розр = {b[g]['U_calc']:.3f}, U_прийн = {b[g]['U']:.1f} °C")
+    print("Пороги:", {k: round(v, 2) for k, v in b["thresholds"].items()})
+    print("Перевірка калібрування:", "так" if b["calibration_check"]["ok"] else "ні")

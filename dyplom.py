@@ -8,7 +8,7 @@ from model_pechi import (PHYS, derived, part_geometry, c_steel, Oven, SIGMA, ALP
                          VIEW_HEATER, TURB_SIGMA, TURB_TAU)
 from vymiriuvannia import MEAS, h_probe, contact_beta, contact_resistances, radiation_error
 from kalibrovka import CAL, REF_POINTS
-from neviznachenist import UNC, K
+from neviznachenist import K
 from zvit import c
 
 DIPLOMA_U = {"air": 1.4, "metal": 2.0}

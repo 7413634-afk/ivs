@@ -71,14 +71,32 @@ class TestNeviznachenist(unittest.TestCase):
         self.assertAlmostEqual(r["nu_eff"], 0.5 ** 4 / (0.3 ** 4 / 9))
 
     def test_groups_have_specific_components(self):
-        ch = {"n": 60, "s": [0.06] * 5, "s_pooled": 0.06, "s_res": 0.04}
-        air = {r[0] for r in components(ch, "air")}
-        metal = {r[0] for r in components(ch, "metal")}
+        air = {r[0] for r in components("air")}
+        metal = {r[0] for r in components("metal")}
         self.assertIn("u_вип", air)
         self.assertNotIn("u_вип", metal)
         self.assertIn("u_конт", metal)
-        for sym in ("u_A", "u_ет", "u_кал", "u_ХС", "u_др", "u_q"):
+        for sym in ("u_A", "u_ет", "u_неод", "u_кал", "u_ХС", "u_др", "u_q"):
             self.assertIn(sym, air & metal)
+
+    def test_budget_values(self):
+        """Узгоджений бюджет: U ≈ 1,426 і 2,044 °C, прийнято 1,5 і 2,1 °C, межа 2,5 °C, пороги."""
+        b = budget("sim", save=False)
+        self.assertAlmostEqual(b["air"]["U_calc"], 1.426, places=3)
+        self.assertAlmostEqual(b["metal"]["U_calc"], 2.044, places=3)
+        self.assertEqual((b["air"]["U"], b["metal"]["U"]), (1.5, 2.1))
+        self.assertTrue(b["air"]["U_calc"] <= b["air"]["U"] <= 2.5 and b["metal"]["U_calc"] <= b["metal"]["U"] <= 2.5)
+        th = b["thresholds"]
+        self.assertAlmostEqual(th["air_limit"], 191.5)
+        self.assertAlmostEqual(th["lower"], 192.1)
+        self.assertAlmostEqual(th["upper"], 187.9)
+
+    def test_budget_scope(self):
+        from neviznachenist import scope
+        self.assertTrue(scope(P)[0])
+        self.assertFalse(scope(dict(P, setpoint=210))[0])
+        self.assertFalse(scope(dict(P, field_factor=2))[0])
+        self.assertFalse(scope(dict(P, extra_doors=[(1620, 90)]))[0])
 
     def test_radiation_sign_and_size(self):
         self.assertLess(radiation_error(200, 190), 0)       # холодніші стінки -> датчик показує менше
@@ -255,9 +273,10 @@ class TestDoslidzhennia(unittest.TestCase):
         self.assertEqual(parts, ["Лист", "Труба"])
         self.assertEqual(win, list(range(22, 26)))
 
-    def test_regime_threshold_consistent(self):
+    def test_regime_budget_not_extended(self):
         from doslidzhennia import regime_budget
         cal = calibrate(simulate_readings(), save=False)
         b, _ = regime_budget(dict(P, setpoint=210, after_load_min=70), cal)
         self.assertAlmostEqual(b["threshold"], 190 + b["metal"]["U"], places=6)
+        self.assertFalse(b["applicable"])
         self.assertGreater(b["regime"]["dT_air_metal"], 0)

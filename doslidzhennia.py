@@ -23,7 +23,7 @@ from dzherela import SimSource
 from kalibrovka import calibrate, load_calibration, correct
 from konfig import AIR, PART_NAMES, PAINT, BASE, data_dir, report_dir, write_json
 from model_pechi import Oven, PHYS, derived, part_geometry, c_steel
-from neviznachenist import budget, UNC
+from neviznachenist import budget, THR
 from oven import load_params
 from zapys import Recorder, run_cycle
 from zvit import make_report, calibration_tables, budget_tables, table, c
@@ -65,18 +65,13 @@ def dT_at_reach(stats, threshold):
 
 
 def regime_budget(params, cal, seed=101):
-    """Ітерація: поріг -> ΔT при досягненні -> U_метал -> поріг."""
-    stats = regime_stats(params, PAINT["T_metal"] + 0.6, seed)
-    thr = PAINT["T_metal"] + 0.6
-    for _ in range(5):
-        dts = dT_at_reach(stats, thr)
-        regime = {"T_nom": stats["T_nom"], "dT_env": stats["dT_env"],
-                  "dT_air_metal": max(dts.values()) if dts else UNC["dT_air_metal"]}
-        b = budget("sim", cal, save=False, regime=regime)
-        if abs(b["threshold"] - thr) < 1e-3:
-            break
-        thr = b["threshold"]
-    b["regime"] = dict(regime, dT_at_reach=dts)
+    """Бюджет базових умов (узгоджені складові) + розрахункові умови режиму з моделі для перевірки
+    методичних похибок (ΔT повітря–поверхні для випромінювання, ΔT повітря–метал при досягненні порогу)."""
+    stats = regime_stats(params, THR["lower"], seed)
+    dts = dT_at_reach(stats, THR["lower"])
+    regime = {"T_nom": stats["T_nom"], "dT_env": stats["dT_env"],
+              "dT_air_metal": max(dts.values()) if dts else None, "dT_at_reach": dts}
+    b = budget("sim", cal, save=False, regime=regime, params=params)
     return b, stats
 
 
