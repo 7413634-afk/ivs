@@ -388,6 +388,57 @@ class TestFizyka(unittest.TestCase):
         self.assertGreater(contact_beta(190, dict(MEAS, d_pad=0.0011, h_contact=2000, h_pad=1e-9)), 0.5)
 
 
+class TestModelV20(unittest.TestCase):
+    def test_parts_mass_area_tau(self):
+        from model_pechi import part_geometry, time_constant, PHYS
+        g = part_geometry()
+        for name, (m, A, tau) in {"Лист": (2.944, 0.503, 75), "Труба": (2.386, 0.2032, 151),
+                                  "Опора": (5.024, 0.0928, 695)}.items():
+            self.assertAlmostEqual(g[name][0], m, places=3)
+            self.assertAlmostEqual(g[name][1], A, places=4)
+            self.assertAlmostEqual(time_constant(name), tau, delta=0.02 * tau)
+        # чутливість: труба без внутрішньої поверхні (0 %) — τ ≈ 191 с
+        self.assertAlmostEqual(time_constant("Труба", ph=dict(PHYS, tube_inner_eff=0.0)), 191, delta=2)
+
+    def test_chamber(self):
+        from model_pechi import derived
+        d = derived()
+        self.assertAlmostEqual(d["V"], 12.96, places=6)
+        self.assertAlmostEqual(d["A_in"], 34.56, places=6)
+        self.assertAlmostEqual(d["P_max"], 30000.0)
+
+    def test_integration_step(self):
+        """Устійливість інтегрування: при кроці 0,25 с замість 0,5 с результати відрізняються < 0,05 °C."""
+        from model_pechi import Oven
+        res = []
+        for dt in (0.5, 0.25):
+            o = Oven(P, seed=11)
+            o.DT = dt
+            for _ in range((P["load_min"] + 20) * 60):
+                o.step()
+            res.append((o.T_a, o.T_w, *o.parts.values()))
+            self.assertLess(abs(o.energy_balance()["rel"]), 1e-9)
+        for a, b in zip(*res):
+            self.assertLess(abs(a - b), 0.05)
+
+    def test_sensor_coords(self):
+        from skhema import COORDS
+        self.assertEqual(COORDS[1], (0.36, 0.18, 0.2))
+        self.assertEqual(COORDS[8], (3.24, 1.62, 1.8))
+        self.assertEqual(COORDS[9], (1.8, 0.9, 1.0))
+        for x, y, z in COORDS.values():
+            self.assertTrue(0 < x < 3.6 and 0 < y < 1.8 and 0 < z < 2.0)
+
+    def test_method_errors_within_budget(self):
+        """Методичні похибки моделі каналу в базовому режимі не перевищують меж u_вип = 0,80 і u_конт = 1,50 °C."""
+        from doslidzhennia import regime_budget
+        cal = calibrate(simulate_readings(), save=False)
+        b, _ = regime_budget(dict(P, after_load_min=70), cal)
+        self.assertTrue(b["applicable"])
+        self.assertTrue(b["model_check"]["air"]["ok"], b["model_check"])
+        self.assertTrue(b["model_check"]["metal"]["ok"], b["model_check"])
+
+
 class TestDoslidzhennia(unittest.TestCase):
     def test_hold_within(self):
         from doslidzhennia import hold_within
