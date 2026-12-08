@@ -388,6 +388,7 @@ class App:
         self.path = self.rec.path
         self.cal = load_calibration(mode)
         self.last_air = None
+        self._last_bin = None
         self.prepare_plot()
         self.done_path = None
         self.running = True
@@ -436,7 +437,8 @@ class App:
             return
         for row in rows:
             self.rec.write(row)
-            if row.t % 10 == 0:
+            if int(row.t // 10) != self._last_bin:          # точка графіка раз на 10 с (за міткою часу)
+                self._last_bin = int(row.t // 10)
                 self.collect(row)
         if rows:
             self.show(rows[-1])
@@ -457,7 +459,8 @@ class App:
         if self.source:
             self.source.close()
         if self.rec:
-            self.rec.close()
+            info = getattr(self.source, "info", None)
+            self.rec.close(**({"source_info": info} if info else {}))
             self.rec = None
         for b in (self.btn_start, self.btn_cal, self.src_cb):
             b.config(state="normal" if b is not self.src_cb else "readonly")

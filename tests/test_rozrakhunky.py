@@ -324,21 +324,65 @@ class TestEsp32(unittest.TestCase):
         return "D;%d;%s;%s;%X\n" % (ms, ";".join(f"{x:.4f}" for x in T), ";".join(["25.00"] * 12), fault)
 
     def test_parse(self):
-        ms, T, cj = parse_line(self.line(1000, [190.0 + i for i in range(12)], fault=0b100))
-        self.assertEqual(ms, 1000)
+        ms, T, cj, fault = parse_line(self.line(1000, [190.0 + i for i in range(12)], fault=0b100))
+        self.assertEqual((ms, fault), (1000, 4))
         self.assertIsNone(T[2])
         self.assertAlmostEqual(T[3], 193.0)
         self.assertEqual(len(cj), 12)
         self.assertIsNone(parse_line("# коментар"))
         self.assertIsNone(parse_line("D;1;2"))
 
+    def test_parse_bad_values(self):
+        T = [190.0] * 12
+        line = self.line(1000, T).replace("190.0000", "nan", 1).replace("190.0000", "inf", 1).replace("190.0000", "abc", 1)
+        ms, vals, cj, fault = parse_line(line)
+        self.assertEqual(vals[:3], [None, None, None])
+        self.assertEqual(vals[3], 190.0)
+        self.assertIsNone(parse_line(self.line(1000, T).replace(";0\n", ";ZZ\n")))       # маска не hex
+        self.assertIsNone(parse_line(self.line(1000, T).replace("D;1000", "D;x")))         # мс не число
+        self.assertIsNone(parse_line(self.line(1000, T).rsplit(";", 1)[0] + ";1FFFF"))     # біти поза 12 каналами
+
     def test_source_rows(self):
-        lines = ["# IVS start\n"] + [self.line(5000 + 1000 * k, [100.0] * 12) for k in range(3)]
+        lines = ["# IVS start\n"] + [self.line(5000 + 1000 * k, [100.0] * 12) for k in range(3)] + ["garbage\n"]
         src = Esp32Source(P, "fake", serial_obj=FakeSerial(lines))
         rows = src.read_batch(10)
         self.assertEqual([r.t for r in rows], [1, 2, 3])
         self.assertEqual(rows[0].values, [100.0] * 12)
+        self.assertEqual(rows[0].ms, 5000)
         self.assertIsNone(rows[0].ctrl)
+        self.assertEqual(src.info["format_errors"], 1)
+
+    def test_counter_wrap_and_restart(self):
+        W = 2 ** 32
+        clock = iter([0.0, 1.0, 2.0, 3.0, 10.0, 11.0]).__next__
+        lines = [self.line(W - 2000, [100.0] * 12), self.line(W - 1000, [100.0] * 12),
+                 self.line(0, [100.0] * 12), self.line(1000, [100.0] * 12),
+                 "# IVS MAX31856 x12, present mask: FFF\n", self.line(800, [100.0] * 12), self.line(1800, [100.0] * 12)]
+        src = Esp32Source(P, "fake", serial_obj=FakeSerial(lines), clock=clock)
+        rows = src.read_batch(10)
+        self.assertEqual([r.t for r in rows[:4]], [1, 2, 3, 4])               # переповнення millis()
+        self.assertEqual(src.info["wraps"], 1)
+        self.assertEqual(len(src.info["restarts"]), 1)                        # перезапуск ESP32
+        self.assertAlmostEqual(rows[4].t, 4 + 7.0)                            # 7 с за годинником ПК
+        self.assertAlmostEqual(rows[5].t, rows[4].t + 1.0)
+
+    def test_recorder_keeps_raw_fields(self):
+        from analiz import load_csv
+        d = tempfile.mkdtemp()
+        lines = [self.line(5000 + 1000 * k, [100.0] * 12, fault=1 if k == 1 else 0) for k in range(3)]
+        src = Esp32Source(dict(P, load_min=0, after_load_min=1), "fake", serial_obj=FakeSerial(lines))
+        rec = Recorder("real", "r", d, {"params": P})
+        for r in src.read_batch(10):
+            rec.write(r)
+        path = rec.close(source_info=src.info)
+        data = load_csv(path)
+        self.assertEqual(data["ms"], [5000, 6000, 7000])
+        self.assertEqual(data["fault_hex"], [0, 1, 0])
+        self.assertEqual(data["CJ_П1"], [25.0] * 3)
+        self.assertIsNone(data["П1"][1])
+        import json
+        with open(path[:-4] + ".json", encoding="utf-8") as f:
+            self.assertIn("source_info", json.load(f))
 
 
 if __name__ == "__main__":
