@@ -120,33 +120,105 @@ class TestAnaliz(unittest.TestCase):
         self.assertIsNone(settle_index([[0, 0, 0]], [10], 1.0))
 
     def test_verdict(self):
-        self.assertEqual(verdict(11.9), "Не догрітий")
-        self.assertEqual(verdict(12.0), "Норма")
-        self.assertEqual(verdict(20.1), "Перетримка")
+        from analiz import ST_OK, ST_NOT, ST_OVER, ST_SEPARATE
+        self.assertEqual(verdict(11.9), ST_NOT)
+        self.assertEqual(verdict(12.1), ST_OK)
+        self.assertEqual(verdict(19.9), ST_OK)
+        self.assertEqual(verdict(20.1), ST_OVER)
+        self.assertEqual(verdict(12.0), ST_SEPARATE)          # на межі в межах невизначеності часу (2 с)
+
+    def test_classify_boundaries(self):
+        from analiz import classify, ST_OK, ST_NOT, ST_OVER, ST_SEPARATE, ST_EXCL
+        self.assertEqual(classify(12.05, 19.95), ST_OK)
+        self.assertEqual(classify(12.05, 20.5), ST_SEPARATE)   # нижня ≥ 12, верхня > 20, перевищення не підтверджене
+        self.assertEqual(classify(20.5, 22.0), ST_OVER)
+        self.assertEqual(classify(11.9, 15.0), ST_NOT)
+        self.assertEqual(classify(15.0, 16.0, excluded=["немає калібрування"]), ST_EXCL)
+        self.assertEqual(classify(15.0, 16.0, complete=False), ST_EXCL)
+        self.assertEqual(classify(25.0, 26.0, complete=False), ST_OVER)
+
+    def test_estimates_timestamps_and_gaps(self):
+        from analiz import metal_estimates
+        # 20 хв при 195 °C, з 5-ї хв провал до 191 °C на 60 с: нижня оцінка — найдовший інтервал, верхня — сума
+        t = list(range(0, 1500))
+        x = [195.0 if 60 <= ti < 1260 else 150.0 for ti in t]
+        for i in range(360, 420):
+            x[i] = 191.0
+        e = metal_estimates(t, x, 192.1, 187.9)
+        # межі за центрованим ковзним середнім (10 відліків): 417,5 і 1254,5 с
+        self.assertAlmostEqual(e["lower_min"], (1254.5 - 417.5 + 1) / 60, places=3)
+        self.assertAlmostEqual(e["upper_min"], 20.0, places=3)
+        self.assertTrue(e["complete"])
+        # пропуск 30 с (немає відліків) розриває інтервал і робить дані неповними
+        t2 = [ti for ti in t if not 700 <= ti < 730]
+        x2 = [195.0 if 60 <= ti < 1260 else 150.0 for ti in t2]
+        e2 = metal_estimates(t2, x2, 192.1, 187.9)
+        self.assertAlmostEqual(e2["lower_min"], (694.5 - 64.5 + 1) / 60, places=3)   # найдовша частина до пропуску
+        self.assertFalse(e2["complete"])
+        # недостовірний відлік (None / поза діапазоном) також розриває інтервал
+        x3 = list(x)
+        x3[800] = None
+        x3[900] = 999.0
+        e3 = metal_estimates(t, x3, 192.1, 187.9)
+        self.assertFalse(e3["complete"])
+        self.assertEqual(e3["n_invalid"], 2)
+
+    def test_uneven_timestamps(self):
+        from analiz import metal_estimates
+        # той самий процес, відліки кожні 1,0…1,4 с: тривалість — за мітками, а не за кількістю відліків
+        rnd = random.Random(3)
+        t, ti = [], 0.0
+        while ti < 1500:
+            t.append(ti)
+            ti += 1.0 + 0.4 * rnd.random()
+        x = [195.0 if 60 <= v < 1260 else 150.0 for v in t]
+        e = metal_estimates(t, x, 192.1, 187.9, period=1.0)
+        self.assertAlmostEqual(e["upper_min"], 20.0, delta=0.05)
+        self.assertLess(len(t), 1300)
+
+    def test_filter(self):
+        from analiz import moving_average
+        t = list(range(100))
+        tf, xf = moving_average(t, [float(v) for v in t])
+        self.assertIsNone(xf[3])                                # неповне вікно на початку
+        self.assertAlmostEqual(xf[50], tf[50])                  # лінійний ряд: середнє = значення в середині вікна
+        self.assertAlmostEqual(tf[50], 50.5)
+        x = [190.0] * 100
+        x[40] = None
+        tf, xf = moving_average(t, x)
+        self.assertTrue(all(xf[i] is None for i in range(35, 45)))   # вікна з пропуском не формуються
+        self.assertIsNotNone(xf[34])
+        self.assertIsNotNone(xf[45])
 
     def test_synthetic_file(self):
-        """Δt, σ_t, максимальна неперервна витримка на штучних даних з відомою відповіддю."""
+        """Δt, σ_t, нижня/верхня оцінки витримки на штучних даних з відомою відповіддю."""
+        from analiz import ST_OK
         d = tempfile.mkdtemp()
         path = os.path.join(d, "x.csv")
         n = 60 * 60
-        rnd = random.Random(1)
         with open(path, "w", newline="", encoding="utf-8-sig") as f:
             w = csv.writer(f, delimiter=";")
             w.writerow(["t_s"] + CHANNELS)
             for t in range(1, n + 1):
-                air = [190 + i + (0.5 if t % 2 else -0.5) for i in range(9)]
+                air = [192 + i + (0.5 if t % 2 else -0.5) for i in range(9)]
                 metal = [20.0] * 3
                 if t >= 600:                                   # завантаження на 10 хв
                     metal = [195.0 if 600 + 300 <= t < 600 + 300 + 15 * 60 else 150.0] * 3
                 w.writerow([t] + [f"{v:.3f}" for v in air + metal])
-        r = analyze(path, use_cal=False, threshold=191.0, U_air=1.0,
-                    meta={"mode": "sim", "params": {"load_min": 10}})
+        r = analyze(path, use_cal=False, meta={"mode": "sim", "params": {"load_min": 10, "setpoint": 200}})
         self.assertAlmostEqual(r["dT"], 8.0, places=2)
         self.assertAlmostEqual(r["sigma_t"], 0.5, places=2)
+        self.assertTrue(r["steady"]["ok"])
+        self.assertEqual(r["cold_points"], [])                  # мінімум П1 = 191,5 °C — не нижче порогу
+        self.assertIsNone(r["ctrl"])                            # немає показів регулятора — відхилення не рахується
         for p in PART_NAMES:
-            self.assertAlmostEqual(r["parts"][p]["reach_min"], 5.0, places=1)
-            self.assertAlmostEqual(r["parts"][p]["hold_min"], 15.0, places=1)
-            self.assertEqual(r["parts"][p]["verdict"], "Норма")
+            self.assertAlmostEqual(r["parts"][p]["reach_min"], 5.0 + 4.5 / 60, places=3)
+            self.assertAlmostEqual(r["parts"][p]["lower_min"], 15.0 - 9 / 60, places=3)
+            self.assertAlmostEqual(r["parts"][p]["upper_min"], 15.0, places=3)
+            self.assertEqual(r["parts"][p]["status"], ST_OK)
+        # без калібрування підтвердження неможливе
+        r2 = analyze(path, use_cal=True, mode="real", meta={"mode": "real", "params": {"load_min": 10, "setpoint": 200}})
+        self.assertIn("немає калібрування", r2["excluded"])
 
 
 class TestModel(unittest.TestCase):

@@ -112,6 +112,11 @@ def load_calibration(mode="sim", full=False):
     return d if full else d["channels"]
 
 
+def calibration_id(mode="sim"):
+    d = read_json(cal_file(mode))
+    return d.get("id") if d else None
+
+
 def correct(name, T, cal):
     if T is None or name not in cal:
         return T
