@@ -19,10 +19,20 @@
       ]
     ]
   },
-  "threshold": 190.95443393221143,
-  "U_air": 1.5038053371502595,
-  "U_metal": 0.9544339322114299,
+  "thresholds": {
+    "air_limit": 191.5,
+    "lower": 192.1,
+    "upper": 187.9
+  },
+  "threshold": 192.1,
+  "U_air": 1.5,
+  "U_metal": 2.1,
+  "budget_applicable": false,
+  "scope_notes": [
+    "додаткові відкриття дверей"
+  ],
+  "cal_id": "CAL-sim-01e7828448",
   "seed": 101,
   "mode": "sim",
-  "started": "2026-12-07T20:20:26"
+  "started": "2026-12-08T01:30:06"
 }

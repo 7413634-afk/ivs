@@ -11,10 +11,18 @@
     "empty_min": 90,
     "field_factor": 1
   },
-  "threshold": 191.53049774805805,
-  "U_air": 1.4517937510997405,
-  "U_metal": 1.5304977480580408,
+  "thresholds": {
+    "air_limit": 191.5,
+    "lower": 192.1,
+    "upper": 187.9
+  },
+  "threshold": 192.1,
+  "U_air": 1.5,
+  "U_metal": 2.1,
+  "budget_applicable": true,
+  "scope_notes": [],
+  "cal_id": "CAL-sim-01e7828448",
   "seed": 101,
   "mode": "sim",
-  "started": "2026-12-07T20:20:21"
+  "started": "2026-12-08T01:30:00"
 }

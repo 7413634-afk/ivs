@@ -487,19 +487,21 @@ class TestDoslidzhennia(unittest.TestCase):
     def test_hold_within(self):
         from doslidzhennia import hold_within
         xs = [100] * 60 + [195] * 1200 + [100] * 60          # 20 хв вище порогу, починаючи з 1-ї хв
-        self.assertAlmostEqual(hold_within(xs, 191, 1.0, 11), 10.0)
-        self.assertAlmostEqual(hold_within(xs, 191, 1.0, 30), 20.0)
+        # центроване ковзне середнє 10 відліків: межі 64,5 с і (для D = 11 хв) 655,5 с — далі вікно виходить за D
+        self.assertAlmostEqual(hold_within(xs, 191, 1.0, 11), (655.5 - 64.5 + 1) / 60, places=6)
+        self.assertAlmostEqual(hold_within(xs, 191, 1.0, 30), (1254.5 - 64.5 + 1) / 60, places=6)
 
     def test_windows_and_best_set(self):
         import doslidzhennia as ds
-        # лист досягає порогу на 5-й, труба на 10-й, опора на 40-й хв і далі тримається
+        # лист досягає порогу на 5-й, труба на 10-й, опора на 40-й хв і далі тримається (нижня = верхня)
         reach = {"Лист": 5, "Труба": 10, "Опора": 40}
         holds = {D: {p: [max(0, D - reach[p])] * 3 for p in PART_NAMES} for D in ds.D_GRID}
-        self.assertEqual(ds.windows(holds, ["Лист"]), list(range(17, 26)))
+        # підтвердження: 12 + 2 с ≤ витримка ≤ 20 − 2 с -> цілі D − reach від 13 до 19
+        self.assertEqual(ds.windows(holds, ["Лист"]), list(range(18, 25)))
         self.assertEqual(ds.windows(holds, PART_NAMES), [])
         parts, win = ds.best_set(holds)
         self.assertEqual(parts, ["Лист", "Труба"])
-        self.assertEqual(win, list(range(22, 26)))
+        self.assertEqual(win, [23, 24])
 
     def test_regime_budget_not_extended(self):
         from doslidzhennia import regime_budget

@@ -1,0 +1,57 @@
+test_classify_boundaries (test_rozrakhunky.TestAnaliz.test_classify_boundaries) ... ok
+test_estimates_timestamps_and_gaps (test_rozrakhunky.TestAnaliz.test_estimates_timestamps_and_gaps) ... ok
+test_filter (test_rozrakhunky.TestAnaliz.test_filter) ... ok
+test_runs_above (test_rozrakhunky.TestAnaliz.test_runs_above) ... ok
+test_settle (test_rozrakhunky.TestAnaliz.test_settle) ... ok
+test_synthetic_file (test_rozrakhunky.TestAnaliz.test_synthetic_file)
+Δt, σ_t, нижня/верхня оцінки витримки на штучних даних з відомою відповіддю. ... ok
+test_uneven_timestamps (test_rozrakhunky.TestAnaliz.test_uneven_timestamps) ... ok
+test_verdict (test_rozrakhunky.TestAnaliz.test_verdict) ... ok
+test_hold_within (test_rozrakhunky.TestDoslidzhennia.test_hold_within) ... ok
+test_regime_budget_not_extended (test_rozrakhunky.TestDoslidzhennia.test_regime_budget_not_extended) ... ok
+test_windows_and_best_set (test_rozrakhunky.TestDoslidzhennia.test_windows_and_best_set) ... ok
+test_counter_wrap_and_restart (test_rozrakhunky.TestEsp32.test_counter_wrap_and_restart) ... ok
+test_parse (test_rozrakhunky.TestEsp32.test_parse) ... ok
+test_parse_bad_values (test_rozrakhunky.TestEsp32.test_parse_bad_values) ... ok
+test_recorder_keeps_raw_fields (test_rozrakhunky.TestEsp32.test_recorder_keeps_raw_fields) ... ok
+test_source_rows (test_rozrakhunky.TestEsp32.test_source_rows) ... ok
+test_contact_beta_physics (test_rozrakhunky.TestFizyka.test_contact_beta_physics) ... ok
+test_energy_balance_closes (test_rozrakhunky.TestFizyka.test_energy_balance_closes) ... ok
+test_part_geometry (test_rozrakhunky.TestFizyka.test_part_geometry) ... ok
+test_steady_power_equals_losses (test_rozrakhunky.TestFizyka.test_steady_power_equals_losses) ... ok
+test_fit_exact (test_rozrakhunky.TestKalibrovka.test_fit_exact) ... ok
+test_recovers_linear_error (test_rozrakhunky.TestKalibrovka.test_recovers_linear_error) ... ok
+test_reproducible (test_rozrakhunky.TestKalibrovka.test_reproducible) ... ok
+test_simulated_errors_within_class1_and_corrected (test_rozrakhunky.TestKalibrovka.test_simulated_errors_within_class1_and_corrected) ... ok
+test_budget_assumptions_hold_for_model_calibration (test_rozrakhunky.TestKalibrovkaV20.test_budget_assumptions_hold_for_model_calibration) ... ok
+test_control_point_and_id (test_rozrakhunky.TestKalibrovkaV20.test_control_point_and_id) ... ok
+test_csv_completeness (test_rozrakhunky.TestKalibrovkaV20.test_csv_completeness) ... ok
+test_real_mode_rejects_model_data (test_rozrakhunky.TestKalibrovkaV20.test_real_mode_rejects_model_data) ... ok
+test_heats_to_setpoint_and_parts_ordered (test_rozrakhunky.TestModel.test_heats_to_setpoint_and_parts_ordered) ... ok
+test_measurement_error_bounded (test_rozrakhunky.TestModel.test_measurement_error_bounded) ... ok
+test_reproducible (test_rozrakhunky.TestModel.test_reproducible) ... ok
+test_chamber (test_rozrakhunky.TestModelV20.test_chamber) ... ok
+test_integration_step (test_rozrakhunky.TestModelV20.test_integration_step)
+Устійливість інтегрування: при кроці 0,25 с замість 0,5 с результати відрізняються < 0,05 °C. ... ok
+test_method_errors_within_budget (test_rozrakhunky.TestModelV20.test_method_errors_within_budget)
+Методичні похибки моделі каналу в базовому режимі не перевищують меж u_вип = 0,80 і u_конт = 1,50 °C. ... ok
+test_parts_mass_area_tau (test_rozrakhunky.TestModelV20.test_parts_mass_area_tau) ... ok
+test_sensor_coords (test_rozrakhunky.TestModelV20.test_sensor_coords) ... ok
+test_budget_scope (test_rozrakhunky.TestNeviznachenist.test_budget_scope) ... ok
+test_budget_values (test_rozrakhunky.TestNeviznachenist.test_budget_values)
+Узгоджений бюджет: U ≈ 1,426 і 2,044 °C, прийнято 1,5 і 2,1 °C, межа 2,5 °C, пороги. ... ok
+test_combine (test_rozrakhunky.TestNeviznachenist.test_combine) ... ok
+test_groups_have_specific_components (test_rozrakhunky.TestNeviznachenist.test_groups_have_specific_components) ... ok
+test_radiation_sign_and_size (test_rozrakhunky.TestNeviznachenist.test_radiation_sign_and_size) ... ok
+test_threshold_uses_U (test_rozrakhunky.TestNeviznachenist.test_threshold_uses_U) ... ok
+test_class1 (test_rozrakhunky.TestTermopara.test_class1) ... ok
+test_inverse (test_rozrakhunky.TestTermopara.test_inverse) ... ok
+test_nist_table (test_rozrakhunky.TestTermopara.test_nist_table) ... ok
+test_field_factor_increases_spread (test_scenarii.TestScenarios.test_field_factor_increases_spread) ... ok
+test_same_geometry_on_three_channels (test_scenarii.TestScenarios.test_same_geometry_on_three_channels) ... ok
+test_second_door_interval (test_scenarii.TestScenarios.test_second_door_interval) ... ok
+
+----------------------------------------------------------------------
+Ran 48 tests in 4.019s
+
+OK

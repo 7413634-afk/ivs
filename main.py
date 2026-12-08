@@ -12,7 +12,7 @@ from dzherela import make_source
 from zapys import Recorder
 from kalibrovka import calibrate, load_calibration, correct, readings_from_csv, REF_POINTS
 from neviznachenist import budget
-from analiz import analyze
+from analiz import analyze, ST_OK, ST_NOT, ST_OVER
 from zvit import make_report
 from skhema import draw_plan, PART_COLORS
 
@@ -71,6 +71,7 @@ class App:
         self.path = None
         self.bud = None
         self.threshold = PAINT["T_metal"]
+        self.thr_upper = PAINT["T_metal"]
         self.done_path = None
         self.run_params = None
         self.cal = {}
@@ -260,8 +261,8 @@ class App:
         self.parts_box.pack(fill="x", pady=(0, 14))
         cols = ("v", "pt", "r", "a", "mx", "s")
         self.t2 = ttk.Treeview(rp, columns=cols, show="headings", height=3, selectmode="none")
-        for c, h, w in zip(cols, ("Виріб", "Точка", "Досяг порогу, хв", "Неперервно ≥ порогу, хв", "Макс, °C", "Стан"),
-                           (70, 55, 135, 170, 80, 130)):
+        for c, h, w in zip(cols, ("Виріб", "Точка", "Досяг порогу, хв", "Нижня / верхня, хв", "Макс, °C", "Класифікація"),
+                           (70, 55, 125, 140, 75, 190)):
             self.t2.heading(c, text=h)
             self.t2.column(c, width=round(w * SCALE), minwidth=round(w * SCALE), anchor="w" if c == "v" else "center")
         self.t2.pack(fill="x")
@@ -298,31 +299,22 @@ class App:
         self.port_entry.config(state="normal" if self.mode() == "real" else "disabled")
         self.btn_ser.config(state="normal" if self.mode() == "sim" else "disabled")
         cal = load_calibration(self.mode())
-        self.bud = self.regime_bud(cal) if cal else None
-        if self.bud:
-            self.threshold = self.bud["threshold"]
-            note = f"поріг {fmt(self.threshold)} °C (U метал = {fmt(self.bud['metal']['U'])} °C)"
-        else:
-            self.threshold = PAINT["T_metal"]
-            note = "немає калібрування — поріг без урахування U"
-        self.norm_lab.config(text=f"Норма: {HOLD_LO:g}–{HOLD_HI:g} хв при температурі металу ≥ "
-                                  f"{fmt(self.threshold)} °C ({PAINT['T_metal']:g} °C + U)")
+        self.bud = self.regime_bud(cal)
+        th = self.bud["thresholds"]
+        self.threshold, self.thr_upper = th["lower"], th["upper"]
+        note = f"пороги {fmt(th['lower'])} / {fmt(th['upper'])} °C"
+        if not cal:
+            note += "; немає калібрування — підтвердження неможливе"
+        if not self.bud["applicable"]:
+            note += "; бюджет не поширюється: " + "; ".join(self.bud["scope_notes"])
+        self.norm_lab.config(text=f"Режим {HOLD_LO:g}–{HOLD_HI:g} хв: нижня оцінка — неперервно ≥ {fmt(th['lower'])} °C, "
+                                  f"верхня — сумарно ≥ {fmt(th['upper'])} °C ({PAINT['T_metal']:g} °C ± U)")
         self.status.config(text=f"Режим: {self.src_var.get()}; {note}")
         self.prepare_plot()
 
     def regime_bud(self, cal):
-        """sim: ΔT для випромінювання і контакту — з моделі для поточних параметрів; real: значення UNC
-        (після вимірювань їх замінюють виміряними)."""
-        if self.mode() != "sim":
-            return budget(self.mode(), cal, save=False)
-        p = self.current_params()
-        key = (p["setpoint"], p["load_min"], p["door_s"]) + tuple(p[x] for x in PART_NAMES)
-        cache = getattr(self, "_bud_cache", {})
-        if key not in cache:
-            from doslidzhennia import regime_budget
-            cache[key] = regime_budget(dict(p, after_load_min=max(p["after_load_min"], 70)), cal)[0]
-        self._bud_cache = cache
-        return cache[key]
+        """Бюджет базових умов (узгоджені складові) і перевірка, чи поширюється він на поточні параметри."""
+        return budget(self.mode(), cal or None, save=False, params=self.current_params())
 
     def redraw_plan(self, parts=None, ctrl=None):
         placement = {p: self.place[p].get()[1:] for p in PART_NAMES}
@@ -359,13 +351,14 @@ class App:
         for part in PART_NAMES:
             self.lines.append(self.ax2.plot([], [], lw=2.2, color=PART_COLORS[part])[0])
         self.ctrl_line, = self.ax1.plot([], [], ls="--", lw=1.3, color=COL["ink"], zorder=4)
-        self.ax2.axhline(self.threshold, color=COL["warn"], ls=":", lw=1.2)
+        thr_line = self.ax2.axhline(self.threshold, color=COL["warn"], ls=":", lw=1.2)
+        self.ax2.axhline(self.thr_upper, color=COL["warn"], ls="--", lw=0.8, alpha=0.6)
         self.ax2.axvline(p["load_min"], color=COL["muted"], lw=0.8)
         self.ax2.text(p["load_min"] + 0.6, ymax * 0.93, "завантаження", fontsize=8, color=COL["muted"])
         h = [self.lines[0], self.lines[8], self.lines[7], self.lines[1], self.ctrl_line]
         self.ax1.legend(h, ["П1", "П9", "П8", "П2–П7", "регулятор"],
                         fontsize=7, ncol=5, loc="lower right", frameon=False)
-        self.ax2.legend(self.lines[9:] + [self.ax2.lines[-2]],
+        self.ax2.legend(self.lines[9:] + [thr_line],
                         [f"{part} · {self.place[part].get()}" for part in PART_NAMES] + [fmt(self.threshold) + " °C"],
                         fontsize=7, ncol=4, loc="lower right", frameon=False)
         self.fig.tight_layout()
@@ -381,9 +374,10 @@ class App:
             messagebox.showerror("Джерело даних", f"Не вдалося відкрити джерело: {e}")
             return False
         self.mode_changed()
-        meta = {"params": self.run_params, "threshold": self.threshold, "seed": 1,
-                "U_air": self.bud["air"]["U"] if self.bud else None,
-                "U_metal": self.bud["metal"]["U"] if self.bud else None}
+        b = self.bud
+        meta = {"params": self.run_params, "thresholds": b["thresholds"], "threshold": b["threshold"], "seed": 1,
+                "U_air": b["air"]["U"], "U_metal": b["metal"]["U"], "budget_applicable": b["applicable"],
+                "scope_notes": b["scope_notes"], "cal_id": b["cal_id"]}
         self.rec = Recorder(mode, meta=meta)
         self.path = self.rec.path
         self.cal = load_calibration(mode)
@@ -472,14 +466,17 @@ class App:
         self.status.config(text=text)
 
     def show_results(self):
-        r = analyze(self.done_path, True, mode=self.mode(), threshold=self.threshold,
-                    U_air=self.bud["air"]["U"] if self.bud else None)
+        r = analyze(self.done_path, True, mode=self.mode())       # за збереженими параметрами циклу
         p = self.run_params
         self.res_empty.pack_forget()
         self.res_box.pack(fill="both", expand=True)
         pts = r["points"]
-        self.tile_vals["Регулятор"].config(text=c1(r["ctrl"]) + " °C")
-        self.tile_subs["Регулятор"].config(text=f"{r['ctrl_dev']:+.1f} °C від середньої".replace(".", ","))
+        if r["ctrl"] is None:
+            self.tile_vals["Регулятор"].config(text="—")
+            self.tile_subs["Регулятор"].config(text="немає показів регулятора")
+        else:
+            self.tile_vals["Регулятор"].config(text=c1(r["ctrl"]) + " °C")
+            self.tile_subs["Регулятор"].config(text=f"{r['ctrl_dev']:+.1f} °C від середньої".replace(".", ","))
         self.tile_vals["Середня в печі"].config(text=c1(r["T_mean"]) + " °C")
         self.tile_subs["Середня в печі"].config(text="за 9 точками")
         self.tile_vals["Нерівномірність поля"].config(text=c1(r["dT"]) + " °C")
@@ -495,24 +492,26 @@ class App:
         for i, (n, pt) in enumerate(pts.items()):
             bad = n in r["cold_points"]
             self.t1.insert("", "end", values=(n, WHERE[i], c1(pt["mean"]), c1(pt["min"]), c1(pt["max"]),
-                                              "нижче " + c1(r["air_limit"]) if bad else "норма"))
+                                              "мін < " + c1(r["air_limit"]) if bad else "мін ≥ " + c1(r["air_limit"])))
         self.t2.delete(*self.t2.get_children())
         for part, v in r["parts"].items():
             reach = c1(v["reach_min"]) if v["reach_min"] is not None else "не досяг"
-            self.t2.insert("", "end", values=(part, f"П{p[part]}", reach, c1(v["hold_min"]),
-                                              c1(v["Tmax"]), v["verdict"].lower()))
+            self.t2.insert("", "end", values=(part, f"П{p[part]}", reach, f"{c1(v['lower_min'])} / {c1(v['upper_min'])}",
+                                              c1(v["Tmax"]), v["status"].lower()))
 
         for w in self.parts_box.winfo_children():
             w.destroy()
         for part, v in r["parts"].items():
-            self.hold_bar(self.parts_box, part, v["hold_min"], v["verdict"])
+            self.hold_bar(self.parts_box, part, v["lower_min"], v["upper_min"], v["status"])
 
         heat = "—" if r["heat_min"] is None else c1(r["heat_min"])
         rec = "—" if r["recover_min"] is None else c1(r["recover_min"])
         self.param_lab.config(
             text=f"Уставка {p['setpoint']:g} °C · завантаження на {p['load_min']} хв · цикл {p['after_load_min']} хв · "
                  + ("поправки застосовано" if r["calibrated"] else "без поправок")
-                 + f"\nПрогрів {heat} хв · відновлення після завантаження {rec} хв · поріг {fmt(r['threshold'])} °C")
+                 + f"\nПрогрів {heat} хв · відновлення після завантаження {rec} хв · пороги {fmt(r['threshold'])} / "
+                 f"{fmt(r['thresholds']['upper'])} °C · сталий режим: {'так' if r['steady']['ok'] else 'ні'}"
+                 + ("\nПідтвердження неможливе: " + "; ".join(r["excluded"]) if r["excluded"] else ""))
 
         ax = self.chart_ax
         ax.clear()
@@ -536,8 +535,8 @@ class App:
         self.chart.tight_layout()
         self.chart_canvas.draw()
 
-    def hold_bar(self, parent, part, minutes, verdict):
-        color = {"Норма": COL["ok"], "Не догрітий": COL["warn"], "Перетримка": COL["hot"]}[verdict]
+    def hold_bar(self, parent, part, minutes, upper, verdict):
+        color = {ST_OK: COL["ok"], ST_NOT: COL["warn"], ST_OVER: COL["hot"]}.get(verdict, COL["muted"])
         f = tk.Frame(parent, bg=COL["panel"])
         f.pack(fill="x", pady=3)
         label(f, part, F_BODY, width=6, anchor="w").pack(side="left")
@@ -548,10 +547,12 @@ class App:
         cv.create_rectangle(x(0), 2 * SCALE, x(scale), 18 * SCALE, fill=COL["soft"], outline="")
         cv.create_rectangle(x(HOLD_LO), 2 * SCALE, x(HOLD_HI), 18 * SCALE, fill="#dff0e3", outline="")
         cv.create_rectangle(x(0), 6 * SCALE, max(x(0) + 2, x(minutes)), 14 * SCALE, fill=color, outline="")
+        cv.create_line(x(minutes), 10 * SCALE, x(upper), 10 * SCALE, fill=color, width=2)
+        cv.create_line(x(upper), 5 * SCALE, x(upper), 15 * SCALE, fill=color, width=2)
         for m in (0, HOLD_LO, HOLD_HI, 45):
             cv.create_text(x(m), 25 * SCALE, text=f"{m:g}", fill=COL["muted"], font=(FONT, fs(8) if SCALE == 1 else fs(10)),
                            anchor="w" if m == 0 else "e" if m == 45 else "center")
-        label(f, f"{c1(minutes)} хв · {verdict.lower()}", (FONT, fs(12), "bold"), color).pack(side="left")
+        label(f, f"{c1(minutes)}…{c1(upper)} хв · {verdict.lower()}", (FONT, fs(12), "bold"), color).pack(side="left")
 
     def run_calibration(self):
         if self.running:
@@ -569,15 +570,15 @@ class App:
             except Exception as e:
                 messagebox.showerror("Калібрування", str(e))
                 return
-        self._bud_cache = {}                     # поправки змінилися — бюджет режиму перераховується
-        bud = self.regime_bud(result)
+        bud = self.regime_bud(load_calibration(mode))
         win = tk.Toplevel(self.root)
         win.title("Калібрування каналів і невизначеність")
         win.configure(bg=COL["bg"])
         c = card(win, padx=10, pady=10)
         c.pack(padx=12, pady=12)
-        cols = ["ch"] + [f"e{int(T)}" for T in REF_POINTS] + ["a", "b", "res", "U"]
-        heads = ["Канал"] + [f"Похибка {int(T)} °C" for T in REF_POINTS] + ["a, °C", "b", "s зал., °C", "U, °C"]
+        cols = ["ch"] + [f"e{int(T)}" for T in REF_POINTS] + ["a", "b", "res", "ctl", "U"]
+        heads = ["Канал"] + [f"Похибка {int(T)} °C" for T in REF_POINTS] + ["a, °C", "b", "s зал., °C", "Контроль 190 °C",
+                                                                           "U, °C"]
         tree = ttk.Treeview(c, columns=cols, show="headings", height=len(result), selectmode="none")
         for col, h in zip(cols, heads):
             tree.heading(col, text=h)
@@ -586,13 +587,18 @@ class App:
         for name, r in result.items():
             tree.insert("", "end", values=[name] + [f(e, "+.2f") for e in r["errors"]]
                         + [f(r["a"], "+.3f"), f(r["b"], ".5f"), f(r["s_res"], ".3f"),
-                           f(bud["channels"][name]["U"], ".2f")])
+                           f(r["control"]["error"], "+.3f") if r.get("control") else "—",
+                           f(bud["air" if name in AIR else "metal"]["U"], ".1f")])
         tree.pack()
-        label(c, f"Еталон: Pt100, U = 0,1 °C (k = 2). Розширена невизначеність (k = 2): повітря "
-                 f"{fmt(bud['air']['U'])} °C, метал {fmt(bud['metal']['U'])} °C. "
-                 f"Поріг витримки {fmt(bud['threshold'])} °C.", F_SMALL, COL["muted"]).pack(anchor="w", pady=(6, 0))
+        chk = bud["calibration_check"]
+        label(c, f"Еталон: Pt100, U = 0,1 °C (k = 2). Розширена невизначеність (k = 2, базові умови): повітря "
+                 f"{fmt(bud['air']['U'])} °C, метал {fmt(bud['metal']['U'])} °C. Пороги: повітря "
+                 f"{fmt(bud['thresholds']['air_limit'])} °C, метал {fmt(bud['thresholds']['lower'])} / "
+                 f"{fmt(bud['thresholds']['upper'])} °C. Ідентифікатор: {bud['cal_id']}. Припущення бюджету: "
+                 + ("виконано" if chk["ok"] else "не виконано — " + ", ".join(i[0] for i in chk["items"] if not i[3])),
+              F_SMALL, COL["muted"], wraplength=round(1100 * SCALE), justify="left").pack(anchor="w", pady=(6, 0))
         self.mode_changed()
-        self.status.config(text=f"Поправки збережено: kalibrovka_{mode}.json; поріг {fmt(bud['threshold'])} °C")
+        self.status.config(text=f"Поправки збережено: kalibrovka_{mode}.json ({bud['cal_id']})")
 
     def run_series(self):
         if self.running or self.mode() != "sim":

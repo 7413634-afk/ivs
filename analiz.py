@@ -148,6 +148,30 @@ def metal_estimates(t, xs, thr_lower=THR["lower"], thr_upper=THR["upper"], t0=No
             "n_invalid": n_invalid, "n_gaps": n_gaps}
 
 
+def estimates_by_end(t, xs, ends, thr_lower=THR["lower"], thr_upper=THR["upper"], t0=None, period=None):
+    """Оцінки витримки для кількох моментів закінчення циклу t_end (с): фільтр обчислюється один раз;
+    для кожного t_end використовуються лише відліки t ≤ t_end (вікна, що виходять за t_end, не формуються)."""
+    t0 = t[0] if t0 is None else t0
+    idx = [i for i, ti in enumerate(t) if ti >= t0]
+    ts, vs = [t[i] for i in idx], [xs[i] for i in idx]
+    period = period or period_of(t)
+    tf, xf = moving_average(ts, vs, period=period)
+    hi = FILTER_N // 2
+    out = {}
+    for end in ends:
+        n = sum(1 for x in ts if x <= end)
+        f = xf[:max(n - hi, 0)] + [None] * min(hi, n)
+        lo = runs(tf[:n], [x is not None and x >= thr_lower for x in f], period)
+        up = runs(ts[:n], [(is_valid(v) and v >= thr_upper) or (g is not None and g >= thr_upper)
+                           for v, g in zip(vs[:n], f)], period)
+        vals = [v for v in vs[:n] if is_valid(v)]
+        out[end] = {"lower_min": max((d for _, _, d in lo), default=0.0) / 60,
+                    "upper_min": sum(d for _, _, d in up) / 60,
+                    "reach_min": (tf[lo[0][0]] - t0) / 60 if lo else None,
+                    "Tmax": max(vals) if vals else None}
+    return out
+
+
 def classify(lower, upper, period=PERIOD_S, lo=PAINT["hold_min"], hi=PAINT["hold_max"], excluded=(), complete=True):
     """Класифікація виконання режиму за нижньою та верхньою оцінками (хв) з урахуванням невизначеності часу."""
     d = TIME_U_PERIODS * period / 60

@@ -8,10 +8,18 @@
     "Труба": 9,
     "Опора": 9
   },
-  "threshold": 191.04638284538623,
-  "U_air": 1.4604051580347968,
-  "U_metal": 1.0463828453862314,
+  "thresholds": {
+    "air_limit": 191.5,
+    "lower": 192.1,
+    "upper": 187.9
+  },
+  "threshold": 192.1,
+  "U_air": 1.5,
+  "U_metal": 2.1,
+  "budget_applicable": true,
+  "scope_notes": [],
+  "cal_id": "CAL-sim-01e7828448",
   "seed": 101,
   "mode": "sim",
-  "started": "2026-12-07T20:20:24"
+  "started": "2026-12-08T01:30:03"
 }
