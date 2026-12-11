@@ -25,8 +25,8 @@ SQ3 = math.sqrt(3)
 
 
 def components(cal_ch, group, unc=UNC, m=MEAS, cal_cond=CAL):
-    """unc може містити розрахункові для режиму T_nom, dT_env, dT_air_metal (див. doslidzhennia.regime_stats)."""
-    """Список складових для одного каналу: (позначення, назва, тип, розподіл, межа/значення, u, ν)."""
+    """Складові для одного каналу: (позначення, назва, тип, розподіл, межа, u, ν).
+    unc може містити розрахункові для режиму T_nom, dT_env, dT_air_metal."""
     n = cal_ch["n"]
     npts = len(cal_ch["s"])
     s = cal_ch["s_pooled"] / math.sqrt(unc["n_avg"])
@@ -77,16 +77,28 @@ def budget(mode="sim", cal=None, save=True, regime=None):
     for group, names in (("air", AIR), ("metal", PART_NAMES)):
         worst = max(names, key=lambda n: out["channels"][n]["U"])
         out[group] = {"U": out["channels"][worst]["U"], "uc": out["channels"][worst]["uc"],
-                      "nu_eff": out["channels"][worst]["nu_eff"], "worst": worst}
+                      "nu_eff": out["channels"][worst]["nu_eff"], "worst": worst,
+                      "U_round": round_U(out["channels"][worst]["U"])}
     out["threshold"] = threshold_from(out)
     if save:
         write_json(os.path.join(BASE, f"neviznachenist_{mode}.json"), _jsonable(out))
     return out
 
 
+def round_U(U):
+    """Округлення розширеної невизначеності вгору: дві значущі цифри, якщо перша значуща цифра 1 або 2,
+    інакше одна (1,463 -> 1,5; 0,888 -> 0,9; 2,41 -> 2,5)."""
+    if U <= 0:
+        return 0.0
+    e = math.floor(math.log10(U))
+    nd = 2 if int(U / 10 ** e) in (1, 2) else 1
+    q = 10.0 ** (e - nd + 1)
+    return round(math.ceil(round(U / q, 9)) * q, 10)
+
+
 def threshold_from(b):
-    """Поріг початку витримки за температурою металу: T_фарби + U_метал (гарантована відповідність)."""
-    return PAINT["T_metal"] + b["metal"]["U"]
+    """Межа приймання для металу: T_фарби + U_метал, U округлено за правилом round_U."""
+    return PAINT["T_metal"] + round_U(b["metal"]["U"])
 
 
 def _jsonable(o):

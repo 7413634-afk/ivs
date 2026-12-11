@@ -50,7 +50,7 @@ def simulate_readings(seed=7, hw_seed=None):
         for n in CHANNELS:
             T_well = T_block + rng.uniform(-CAL["block_nonunif"], CAL["block_nonunif"])
             samples[n].append([chans[n].max31856(T_well, MEAS["T_cj_cal"])[0] for _ in range(CAL["n_samples"])])
-    return {"ref": ref_meas, "samples": samples}
+    return {"ref": ref_meas, "samples": samples, "source": "model"}
 
 
 def readings_from_csv(path):
@@ -73,10 +73,12 @@ def readings_from_csv(path):
         ref.append(mean([float(r[0].replace(",", ".")) for r in g]))
         for n in CHANNELS:
             samples[n].append([float(r[idx[n]].replace(",", ".")) for r in g])
-    return {"ref": ref, "samples": samples}
+    return {"ref": ref, "samples": samples, "source": "real"}
 
 
 def calibrate(readings=None, mode="sim", save=True):
+    if mode == "real" and (readings is None or readings.get("source") != "real"):
+        raise ValueError("Реальне калібрування потребує фактичних відліків із CSV")
     readings = readings or simulate_readings()
     ref = readings["ref"]
     result = {}

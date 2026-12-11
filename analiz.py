@@ -1,5 +1,6 @@
-"""Аналіз циклу: просторова неоднорідність Δt, часова нестабільність σ_t, час прогріву і відновлення,
-досягнення порогу та максимальна неперервна витримка виробів. Розрахунок не залежить від джерела даних."""
+"""Аналіз циклу: просторова неоднорідність ΔT, нестабільність σT, час прогрівання і відновлення,
+стани точок повітря; для виробів — згладжування, час досягнення межі приймання, нижня оцінка
+безперервної витримки, верхня оцінка сумарного часу і стан режиму. Розрахунок не залежить від джерела даних."""
 import csv
 import glob
 import math
@@ -7,10 +8,15 @@ import os
 
 from konfig import AIR, PART_NAMES, PAINT, CTRL, read_json
 from kalibrovka import load_calibration, correct
+from neviznachenist import round_U
 
 STEADY_MIN = 15          # вікно сталого режиму — останні 15 хв циклу
 HEAT_TOL = 2.0           # прогрів/відновлення: усі точки в межах ±2 °C від сталих середніх
 DEFAULT_U_METAL = 1.9    # лише для старих файлів без бюджету невизначеності
+SMOOTH_N = 10            # ковзне середнє за 10 відліками, формула (2.6)
+EDGE_S = 2.0             # «на межі норми»: нижня оцінка відрізняється від 12 хв менше ніж на 2 с
+HOLD_LO, HOLD_HI = PAINT["hold_min"], PAINT["hold_max"]   # 12 і 20 хв
+MIN_VALID = 0.9          # частка достовірних відліків, нижче якої оцінювання неможливе
 
 
 def to_float(s):
@@ -74,12 +80,63 @@ def settle_index(series, targets, tol, i0=0, i1=None):
     return k if k < i1 else None
 
 
-def verdict(hold, lo=PAINT["hold_min"], hi=PAINT["hold_max"]):
-    if hold < lo:
-        return "Не догрітий"
-    if hold > hi:
-        return "Перетримка"
-    return "Норма"
+def smooth(ts, xs, period=1.0, n=SMOOTH_N):
+    out, window = [], []
+    for i, x in enumerate(xs):
+        if i and ts[i] - ts[i-1] > 1.5 * period:
+            window.clear()
+        if x is None or not math.isfinite(x):
+            window.clear()
+        else:
+            window.append(x)
+            window = window[-n:]
+        out.append(sum(window) / n if len(window) == n else None)
+    return out
+
+
+def runs(ts, cond, period=1.0):
+    out, start = [], None
+    for i, ok in enumerate(cond):
+        if start is not None and (not ok or ts[i]-ts[i-1] > 1.5*period):
+            out.append((start, i, ts[i-1]-ts[start]+period))
+            start = None
+        if ok and start is None:
+            start = i
+    if start is not None:
+        out.append((start, len(cond), ts[-1]-ts[start]+period))
+    return out
+
+
+def verdict(lower, upper, valid=True, lo=HOLD_LO, hi=HOLD_HI):
+    if not valid:
+        return "оцінювання неможливе"
+    if lower == 0:
+        return "не досяг температури"
+    if abs(lower - lo) * 60 < EDGE_S and upper <= hi:
+        return "на межі норми"
+    if lower < lo:
+        return "недостатня витримка"
+    if lower > hi:
+        return "перетримка"
+    if upper > hi:
+        return "можлива перетримка"
+    return "норма"
+
+
+def metal_estimates(ts, xs, U, load_s, T=PAINT["T_metal"], period=1.0):
+    """Оцінки для виробу після завантаження: (t_дос, нижня τв, верхня τΣ, T_max, стан), хв і °C."""
+    pairs = [(t, x) for t, x in zip(ts, xs) if t >= load_s]
+    ts, xs = (list(v) for v in zip(*pairs)) if pairs else ([], [])
+    valid = [x for x in xs if x is not None and math.isfinite(x)]
+    ok = bool(xs) and len(valid) / len(xs) >= MIN_VALID
+    yy = smooth(ts, xs, period)
+    low = runs(ts, [y is not None and y >= T + U for y in yy], period)
+    high = runs(ts, [y is not None and y >= T - U for y in yy], period)
+    lower = max((r[2] for r in low), default=0.0) / 60
+    upper = sum(r[2] for r in high) / 60
+    reach = (ts[low[0][0]] - load_s) / 60 if low else None
+    return {"reach_min": reach, "hold_min": lower, "upper_min": upper,
+            "Tmax": max(valid) if valid else float("nan"), "verdict": verdict(lower, upper, ok)}
 
 
 def newest_file(folder):
@@ -93,9 +150,11 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
     mode = mode or meta.get("mode", "sim")
     params = meta.get("params", {})
     if threshold is None:
-        threshold = meta.get("threshold", PAINT["T_metal"] + DEFAULT_U_METAL)
+        threshold = (PAINT["T_metal"] + round_U(meta["U_metal"]) if "U_metal" in meta
+                     else meta.get("threshold", PAINT["T_metal"] + DEFAULT_U_METAL))
     if U_air is None:
         U_air = meta.get("U_air", DEFAULT_U_METAL)
+    U_air = round_U(U_air)
     data = load_csv(path)
     t = data["t_s"]
     cal = load_calibration(mode) if use_cal else {}
@@ -107,15 +166,16 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
 
     res = {"file": os.path.basename(path), "mode": mode, "calibrated": bool(cal), "empty": empty,
            "duration_min": t[-1] / 60, "threshold": threshold, "U_air": U_air,
-           "air_limit": PAINT["T_metal"] + U_air}
+           "air_limit": PAINT["T_metal"] + U_air, "upper_limit": 2 * PAINT["T_metal"] - threshold}
 
     idx = [i for i, ti in enumerate(t) if ti > t[-1] - STEADY_MIN * 60]
     points = {}
     for name in AIR:
         xs = [data[name][i] for i in idx]
-        if any(x is not None for x in xs):
-            vals = [x for x in xs if x is not None]
-            points[name] = {"mean": mean(vals), "min": min(vals), "max": max(vals), "sigma": std(vals)}
+        vals = [x for x in xs if x is not None]
+        if vals:
+            points[name] = {"mean": mean(vals), "min": min(vals), "max": max(vals), "sigma": std(vals),
+                            "valid": len(vals) / len(xs) >= MIN_VALID}
     res["points"] = points
     means = {n: p["mean"] for n, p in points.items()}
     res["T_mean"] = mean(list(means.values()))
@@ -126,7 +186,9 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
     res["dT_inst"] = max(spreads) if spreads else None
     res["sigma_t"] = max(p["sigma"] for p in points.values())
     res["sigma_t_point"] = max(points, key=lambda n: points[n]["sigma"])
-    res["cold_points"] = [n for n, p in points.items() if p["min"] < res["air_limit"]]
+    res["cold_points"] = [n for n, p in points.items() if p["valid"] and p["min"] < res["air_limit"]]
+    res["point_state"] = {n: ("оцінювання неможливе" if n not in points or not points[n]["valid"] else
+                              "холодна зона" if n in res["cold_points"] else "норма") for n in AIR}
     ctrl = mean([data[CTRL][i] for i in idx]) if CTRL in data else None
     res["ctrl"] = ctrl
     res["ctrl_dev"] = (ctrl - res["T_mean"]) if ctrl is not None else None
@@ -157,17 +219,9 @@ def analyze(path, use_cal=True, mode=None, threshold=None, U_air=None, meta=None
     for p in PART_NAMES:
         if p not in data or load_i is None:
             continue
-        xs = data[p][load_i:]
-        runs = runs_above(xs, threshold)
-        hold = max(((b - a) * dt_s / 60 for a, b in runs), default=0.0)
-        vals = [x for x in xs if x is not None]
-        parts[p] = {"reach_min": runs[0][0] * dt_s / 60 if runs else None,
-                    "hold_min": hold,
-                    "above_min": sum(b - a for a, b in runs) * dt_s / 60,
-                    "Tmax": max(vals) if vals else float("nan"),
-                    "verdict": verdict(hold)}
+        parts[p] = metal_estimates(t, data[p], threshold - PAINT["T_metal"], t[load_i], period=dt_s)
     res["parts"] = parts
-    res["ok"] = (not empty and bool(parts) and all(v["verdict"] == "Норма" for v in parts.values())
+    res["ok"] = (not empty and bool(parts) and all(v["verdict"] == "норма" for v in parts.values())
                  and not res["cold_points"])
     return res
 
