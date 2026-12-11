@@ -3,15 +3,17 @@ import csv
 import math
 import os
 
-import matplotlib
-from matplotlib.figure import Figure
 
 from analiz import analyze, load_csv, mean, std
 from konfig import AIR, PART_NAMES, CHANNELS, CTRL, PAINT, WHERE, report_dir
 from kalibrovka import load_calibration, correct, REF_POINTS
 
-matplotlib.rcParams["font.family"] = "serif"
-matplotlib.rcParams["font.serif"] = ["Times New Roman", "DejaVu Serif"]
+def Figure(*args, **kwargs):
+    import matplotlib
+    from matplotlib.figure import Figure as _Figure
+    matplotlib.rcParams["font.family"] = "serif"
+    matplotlib.rcParams["font.serif"] = ["Times New Roman", "DejaVu Serif"]
+    return _Figure(*args, **kwargs)
 OUT_DIR = report_dir("sim")      # сумісність зі старим інтерфейсом
 
 
@@ -35,7 +37,7 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
     cal = load_calibration(mode) if use_cal else {}
     t_min = [t / 60 for t in data["t_s"]]
     thr = res["threshold"]
-    thr_txt = c(thr, 2) + " °C"
+    thr_txt = c(thr, 1) + " °C"
 
     def fix(n):
         return [correct(n, T, cal) for T in data[n]]
@@ -46,7 +48,7 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
         ax.plot(t_min, fix(n), lw=1, label=n)
     if any(v is not None for v in data.get(CTRL, [])):
         ax.plot(t_min, data[CTRL], "k--", lw=1.4, label="Регулятор")
-    ax.axhline(res["air_limit"], color="red", ls=":", lw=1, label=c(res["air_limit"], 2) + " °C")
+    ax.axhline(res["air_limit"], color="red", ls=":", lw=1, label=c(res["air_limit"], 1) + " °C")
     ax.set(xlabel="Час, хв", ylabel="Температура, °C", title="Температура повітря в точках П1–П9")
     ax.grid(alpha=0.3)
     ax.legend(ncol=6, fontsize=8, loc="lower right")
@@ -59,7 +61,8 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
         for n in PART_NAMES:
             if n in data:
                 ax.plot(t_min, fix(n), lw=2, label=n)
-        ax.axhline(thr, color="red", ls=":", lw=1, label="поріг " + thr_txt)
+        ax.axhline(thr, color="red", ls=":", lw=1, label="межа приймання " + thr_txt)
+        ax.axhline(res["upper_limit"], color="red", ls="--", lw=0.8, alpha=0.6, label="верхня оцінка " + c(res["upper_limit"], 1) + " °C")
         if res["load_min"] is not None:
             ax.axvline(res["load_min"], color="grey", lw=1)
             ax.text(res["load_min"], thr + 10, " завантаження", color="grey", fontsize=8, va="top")
@@ -77,7 +80,7 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
     hi = [res["points"][n]["max"] - m for n, m in zip(names, means)]
     colors = ["#c0392b" if n in res["cold_points"] else "#2e86c1" for n in names]
     ax.bar(names, means, color=colors, yerr=[lo, hi], capsize=4)
-    ax.axhline(res["air_limit"], color="red", ls=":", lw=1.2, label=c(res["air_limit"], 2) + " °C")
+    ax.axhline(res["air_limit"], color="red", ls=":", lw=1.2, label=c(res["air_limit"], 1) + " °C")
     ax.set_ylim(min(min(m - l for m, l in zip(means, lo)), res["air_limit"]) - 3, max(m + h for m, h in zip(means, hi)) + 3)
     for i, m in enumerate(means):
         ax.text(i, m + hi[i] + 0.3, c(m), ha="center", fontsize=8)
@@ -89,7 +92,7 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
     rows = [["Точка", "Розташування", "Середня, °C", "Мін, °C", "Макс, °C", "σ_t, °C", "Стан"]]
     for n, p in res["points"].items():
         rows.append([n, WHERE[AIR.index(n)], c(p["mean"], 2), c(p["min"], 2), c(p["max"], 2), c(p["sigma"], 3),
-                     "нижче " + c(res["air_limit"], 2) if n in res["cold_points"] else "норма"])
+                     res["point_state"][n]])
     table(os.path.join(folder, "povitria.csv"), rows)
 
     rows = [["Показник", "Значення"],
@@ -99,18 +102,20 @@ def make_report(csv_path, use_cal=True, params=None, res=None, out=None):
             ["Часова нестабільність σ_t (макс.), °C", c(res["sigma_t"], 3) + f" ({res['sigma_t_point']})"],
             ["Час прогріву (±2 °C від сталих значень), хв", c(res["heat_min"])],
             ["Відновлення після завантаження, хв", c(res["recover_min"])],
-            ["U повітря (k = 2), °C", c(res["U_air"], 2)],
-            ["Поріг початку витримки, °C", c(thr, 2)]]
+            ["U повітря (k = 2), °C", c(res["U_air"], 1)],
+            ["Межа приймання для повітря, °C", c(res["air_limit"], 1)],
+            ["Межа приймання для металу, °C", c(thr, 1)],
+            ["Межа для верхньої оцінки, °C", c(res["upper_limit"], 1)]]
     if res["ctrl"] is not None:
         rows += [["Регулятор, °C", c(res["ctrl"], 2)], ["Відхилення регулятора від середньої, °C", c(res["ctrl_dev"], 2)]]
     table(os.path.join(folder, "pokaznyky.csv"), rows)
 
     if res["parts"]:
-        rows = [["Виріб", f"Досяг {thr_txt} через, хв", "Макс. неперервна витримка, хв", "Сумарно вище порогу, хв",
+        rows = [["Виріб", f"Досяг {thr_txt} через, хв", "Нижня оцінка, хв", "Верхня оцінка, хв",
                  "Макс, °C", f"Стан (норма {c(PAINT['hold_min'], 0)}–{c(PAINT['hold_max'], 0)} хв)"]]
         for p, v in res["parts"].items():
             rows.append([p, c(v["reach_min"]) if v["reach_min"] is not None else "не досяг", c(v["hold_min"]),
-                         c(v["above_min"]), c(v["Tmax"]), v["verdict"]])
+                         c(v["upper_min"]), c(v["Tmax"]), v["verdict"]])
         table(os.path.join(folder, "vyroby.csv"), rows)
 
     if params:
@@ -191,8 +196,8 @@ def series_tables(folder, empty, loaded, covs):
 
     rows = [["Виріб", "Показник"] + [f"Цикл {i + 1}" for i in range(len(loaded))] + ["Середнє", "s (повторюваність)"]]
     for p in PART_NAMES:
-        for key, title in (("reach_min", "Досягнення порогу, хв"), ("hold_min", "Макс. неперервна витримка, хв"),
-                           ("Tmax", "Макс. температура, °C")):
+        for key, title in (("reach_min", "Досягнення межі, хв"), ("hold_min", "Нижня оцінка, хв"),
+                           ("upper_min", "Верхня оцінка, хв"), ("Tmax", "Макс. температура, °C")):
             xs = [r["parts"][p][key] for r in loaded]
             ok = [x for x in xs if x is not None]
             rows.append([p, title] + [c(x) for x in xs] + [c(mean(ok)) if ok else "—", c(std(ok), 2) if len(ok) > 1 else "—"])
@@ -216,7 +221,7 @@ def series_tables(folder, empty, loaded, covs):
         ax.bar([i + (k - 1) * w for i in range(len(loaded))], xs, width=w, label=p)
     ax.axhspan(PAINT["hold_min"], PAINT["hold_max"], color="#2b8a3e", alpha=0.12, label="норма витримки")
     ax.set_xticks(range(len(loaded)), [f"Цикл {i + 1}" for i in range(len(loaded))])
-    ax.set(ylabel="хв", title="Максимальна неперервна витримка вище порогу")
+    ax.set(ylabel="хв", title="Нижня оцінка безперервної витримки")
     ax.legend(fontsize=8)
     ax.grid(axis="y", alpha=0.3)
     fig.tight_layout()

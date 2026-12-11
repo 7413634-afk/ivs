@@ -16,7 +16,6 @@ import json
 import math
 import os
 
-from matplotlib.figure import Figure
 
 from analiz import analyze, coverage, load_csv, mean, std, runs_above
 from dzherela import SimSource
@@ -73,9 +72,10 @@ def regime_budget(params, cal, seed=101):
         regime = {"T_nom": stats["T_nom"], "dT_env": stats["dT_env"],
                   "dT_air_metal": max(dts.values()) if dts else UNC["dT_air_metal"]}
         b = budget("sim", cal, save=False, regime=regime)
-        if abs(b["threshold"] - thr) < 1e-3:
+        # ΔT «повітря – метал» визначають за неокругленою межею T_фарби + U_метал
+        if abs(PAINT["T_metal"] + b["metal"]["U"] - thr) < 1e-3:
             break
-        thr = b["threshold"]
+        thr = PAINT["T_metal"] + b["metal"]["U"]
     b["regime"] = dict(regime, dT_at_reach=dts)
     return b, stats
 
@@ -265,6 +265,7 @@ def write_tables(rdir, results, cal):
 
 
 def plots(rdir, results):
+    from matplotlib.figure import Figure
     cols = {"Лист": "#8b5cf6", "Труба": "#e8a317", "Опора": "#12a5a5"}
     fig = Figure(figsize=(12, 4), dpi=150)
     for k, r in enumerate(results):

@@ -12,6 +12,7 @@ python main.py                     # інтерфейс (Windows: Запуск.b
 python eksperyment.py              # серія: калібрування, бюджет U, порожня камера, 3 цикли з виробами
 python dani_dyplom.py              # остаточна серія 200 °C -> zvit/sim/pidsumkova_200/ і DATA_FOR_DIPLOMA.md
 python doslidzhennia.py            # окреме дослідження уставок 200/210/220 °C -> results_for_diploma.md
+python scenarii.py                 # сценарії А–Е -> zvit/sim/scenarii/
 python -m unittest discover -s tests -v
 ```
 
@@ -25,10 +26,11 @@ python -m unittest discover -s tests -v
 | `vymiriuvannia.py` | модель каналу: відхилення ТП, дрейф, MAX31856 (підсилення, зміщення, шум, квантування), холодний спай, випромінювання, контакт, інерція |
 | `dzherela.py` | `SimSource` і `Esp32Source`, однаковий формат рядків `Row` |
 | `kalibrovka.py` | калібрування в точках 50…250 °C, МНК `T' = a + b·T`, імпорт реального CSV |
-| `neviznachenist.py` | бюджет невизначеності окремо для повітря і металу, `U = 2·u_c`, поріг `T_фарби + U_метал` |
-| `analiz.py` | Δt, σ_t, прогрів, відновлення, досягнення порогу, максимальна неперервна витримка, перевірка покриття U |
+| `neviznachenist.py` | бюджет невизначеності окремо для повітря і металу, `U = 2·u_c`, округлення U, межа приймання `T_фарби + U_метал` |
+| `analiz.py` | ΔT, σT, прогрів, відновлення, згладжування, нижня й верхня оцінки витримки, стани точок і виробів, перевірка покриття U |
 | `zvit.py`, `eksperyment.py` | CSV, PNG, `pidsumok.md` |
 | `doslidzhennia.py`, `dyplom.py` | порівняння уставок, вікно тривалості циклу, чутливість, `results_for_diploma.md` |
+| `scenarii.py` | додаткові сценарії А–Е (табл. 4.7, 4.8; рис. 4.4, 4.5) |
 | `esp32/ivs_max31856/` | прошивка ESP32 (Arduino) |
 
 ## Дані

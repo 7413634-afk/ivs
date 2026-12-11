@@ -11,6 +11,7 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 import termopara as tc
 from analiz import runs_above, settle_index, verdict, analyze
+from neviznachenist import round_U
 from dzherela import SimSource, Esp32Source, parse_line
 from kalibrovka import fit_line, calibrate, simulate_readings, correct, REF_POINTS
 from konfig import CHANNELS, AIR, PART_NAMES
@@ -88,7 +89,12 @@ class TestNeviznachenist(unittest.TestCase):
     def test_threshold_uses_U(self):
         cal = calibrate(simulate_readings(), save=False)
         b = budget("sim", cal, save=False)
-        self.assertAlmostEqual(b["threshold"], 190 + b["metal"]["U"])
+        self.assertAlmostEqual(b["threshold"], 190 + round_U(b["metal"]["U"]))
+
+    def test_round_U_rule(self):
+        """Дві значущі цифри, якщо перша 1 або 2, інакше одна; округлення вгору."""
+        for u, r in ((1.463, 1.5), (0.888, 0.9), (2.41, 2.5), (0.14, 0.14), (0.0382, 0.04), (1.0, 1.0)):
+            self.assertAlmostEqual(round_U(u), r)
 
 
 class TestAnaliz(unittest.TestCase):
@@ -102,9 +108,16 @@ class TestAnaliz(unittest.TestCase):
         self.assertIsNone(settle_index([[0, 0, 0]], [10], 1.0))
 
     def test_verdict(self):
-        self.assertEqual(verdict(11.9), "Не догрітий")
-        self.assertEqual(verdict(12.0), "Норма")
-        self.assertEqual(verdict(20.1), "Перетримка")
+        """Усі стани табл. 2.3 для виробу."""
+        self.assertEqual(verdict(0, 0), "не досяг температури")
+        self.assertEqual(verdict(5, 9), "недостатня витримка")
+        self.assertEqual(verdict(12 - 1 / 60, 15), "на межі норми")
+        self.assertEqual(verdict(12 + 1 / 60, 15), "на межі норми")
+        self.assertEqual(verdict(11.9, 15), "недостатня витримка")
+        self.assertEqual(verdict(15, 19), "норма")
+        self.assertEqual(verdict(15, 24), "можлива перетримка")
+        self.assertEqual(verdict(21, 24), "перетримка")
+        self.assertEqual(verdict(15, 19, valid=False), "оцінювання неможливе")
 
     def test_synthetic_file(self):
         """Δt, σ_t, максимальна неперервна витримка на штучних даних з відомою відповіддю."""
@@ -126,9 +139,13 @@ class TestAnaliz(unittest.TestCase):
         self.assertAlmostEqual(r["dT"], 8.0, places=2)
         self.assertAlmostEqual(r["sigma_t"], 0.5, places=2)
         for p in PART_NAMES:
-            self.assertAlmostEqual(r["parts"][p]["reach_min"], 5.0, places=1)
-            self.assertAlmostEqual(r["parts"][p]["hold_min"], 15.0, places=1)
-            self.assertEqual(r["parts"][p]["verdict"], "Норма")
+            # згладжування 10 відліків зсуває момент досягнення на 9 с
+            self.assertAlmostEqual(r["parts"][p]["reach_min"], 5.0 + 9 / 60, places=3)
+            self.assertAlmostEqual(r["parts"][p]["hold_min"], 15.0 - 9 / 60, places=3)
+            self.assertAlmostEqual(r["parts"][p]["upper_min"], 893 / 60, places=3)   # межа 189 °C
+            self.assertEqual(r["parts"][p]["verdict"], "норма")
+        self.assertEqual(r["point_state"]["П1"], "холодна зона")   # мін. 189,5 < 191
+        self.assertEqual(r["point_state"]["П9"], "норма")
 
 
 class TestModel(unittest.TestCase):
@@ -259,5 +276,5 @@ class TestDoslidzhennia(unittest.TestCase):
         from doslidzhennia import regime_budget
         cal = calibrate(simulate_readings(), save=False)
         b, _ = regime_budget(dict(P, setpoint=210, after_load_min=70), cal)
-        self.assertAlmostEqual(b["threshold"], 190 + b["metal"]["U"], places=6)
+        self.assertAlmostEqual(b["threshold"], 190 + round_U(b["metal"]["U"]), places=6)
         self.assertGreater(b["regime"]["dT_air_metal"], 0)
